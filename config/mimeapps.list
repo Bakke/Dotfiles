@@ -1,16 +1,10 @@
-# No wildcards exist here. A type is listed when two installed apps claim it, or under
-# both of its names when libmagic (xdg-open) and shared-mime-info (GIO) disagree.
 [Default Applications]
 inode/directory=org.gnome.Nautilus.desktop
-
-# Web
 text/html=brave-browser.desktop
 x-scheme-handler/http=brave-browser.desktop
 x-scheme-handler/https=brave-browser.desktop
 x-scheme-handler/about=brave-browser.desktop
 x-scheme-handler/unknown=brave-browser.desktop
-
-# Text and code
 text/plain=org.neovim.nvim.desktop
 text/markdown=org.neovim.nvim.desktop
 text/xml=org.neovim.nvim.desktop
@@ -37,8 +31,6 @@ text/x-c++src=org.neovim.nvim.desktop
 text/x-c++hdr=org.neovim.nvim.desktop
 inode/x-empty=org.neovim.nvim.desktop
 application/x-zerosize=org.neovim.nvim.desktop
-
-# Images
 image/jpeg=org.gnome.Loupe.desktop
 image/png=org.gnome.Loupe.desktop
 image/gif=org.gnome.Loupe.desktop
@@ -51,8 +43,6 @@ image/heic=org.gnome.Loupe.desktop
 image/heif=org.gnome.Loupe.desktop
 image/jxl=org.gnome.Loupe.desktop
 image/vnd.microsoft.icon=org.gnome.Loupe.desktop
-
-# Documents
 application/pdf=org.gnome.Papers.desktop
 application/vnd.openxmlformats-officedocument.wordprocessingml.document=libreoffice-writer.desktop
 application/msword=libreoffice-writer.desktop
@@ -67,8 +57,6 @@ text/tab-separated-values=libreoffice-calc.desktop
 application/vnd.openxmlformats-officedocument.presentationml.presentation=libreoffice-impress.desktop
 application/vnd.ms-powerpoint=libreoffice-impress.desktop
 application/vnd.oasis.opendocument.presentation=libreoffice-impress.desktop
-
-# Video
 video/mp4=vlc.desktop
 video/x-matroska=vlc.desktop
 video/matroska=vlc.desktop
@@ -83,8 +71,6 @@ video/x-flv=vlc.desktop
 video/x-ms-asf=vlc.desktop
 video/x-ms-wmv=vlc.desktop
 video/3gpp=vlc.desktop
-
-# Audio
 audio/mpeg=vlc.desktop
 audio/mp4=vlc.desktop
 audio/x-m4a=vlc.desktop
@@ -96,8 +82,6 @@ audio/x-vorbis+ogg=vlc.desktop
 audio/x-opus+ogg=vlc.desktop
 audio/x-wav=vlc.desktop
 audio/vnd.wave=vlc.desktop
-
-# Registered by the apps themselves on start; kept so that leaves no diff
 x-scheme-handler/slack=slack.desktop
 x-scheme-handler/mongodb=mongodb-compass.desktop
 x-scheme-handler/mongodb+srv=mongodb-compass.desktop
