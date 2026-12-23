@@ -28,6 +28,7 @@ link "$HOME/.dotfiles/config/yazi" ~/.config/yazi
 link "$HOME/.dotfiles/config/btop" ~/.config/btop
 link "$HOME/.dotfiles/config/tmux/.tmux.conf" ~/.tmux.conf
 link "$HOME/.dotfiles/config/claude/CLAUDE.md" ~/.claude/CLAUDE.md
+link "$HOME/.dotfiles/config/claude/statusline-command.sh" ~/.claude/statusline-command.sh
 link "$HOME/.dotfiles/config/ssh/config" ~/.ssh/config
 
 # One link per skill: Claude Code does not discover nested skill folders
