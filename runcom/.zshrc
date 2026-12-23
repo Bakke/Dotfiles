@@ -59,3 +59,7 @@ if [[ -e "$NVM_DIR" ]]; then
         nvm "$@"
     }
 fi
+
+if [ -f "$HOME/.config/laravel-cli/env.sh" ]; then
+    . "$HOME/.config/laravel-cli/env.sh"
+fi

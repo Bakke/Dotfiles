@@ -1,1 +1,1 @@
-composer global show laravel/installer > /dev/null 2>&1 || composer global require "laravel/installer"
+[ -x "$HOME/.laravel/bin/laravel" ] || curl -fsSL https://laravel.com/install.sh | sh
