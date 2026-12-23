@@ -11,6 +11,7 @@
 # Design: docs/plans/2026-12-22-filen-sync-replan/plan.md
 #
 # Usage: filen-sync [module...]
+#        filen-sync pull                     before Claude Code starts: wait for sessions of other machines
 #        filen-sync --resync                 first claude sync on a machine: union, newer file wins
 #        filen-sync --force                  let a claude sync delete more than half of the files
 #        filen-sync push:dbeaver [--force]   DBeaver preferences to Filen (DBeaver closed)
@@ -30,9 +31,11 @@ STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/filen-sync"
 RSYNC_OPTS=(-t --no-perms --no-owner --no-group)
 
 CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+SYNC_START="${FILEN_SYNC_START:-systemctl --user start filen-sync.service}"   # returns when the run has ended
 CLAUDE_FILTER="$(dirname "$(readlink -f "$0")")/../config/filen-sync/claude.filter"
 CLAUDE_TREES=(projects file-history plans tasks rules private)   # as in the filter
 CLAUDE_STATE="$STATE_DIR/claude"
+CLAUDE_WAIT=60        # seconds `pull` waits at most, once per news
 CLAUDE_KEEP_DAYS=14   # local copies of what a sync replaced or deleted
 
 export FILEN_SYNC_ZSH_HISTFILE="${FILEN_SYNC_ZSH_HISTFILE:-$HOME/.zsh_history}"   # zsh-history reads it too
@@ -83,7 +86,7 @@ sync_claude() {
         name=$(basename "$h")
         [ -f "$h" ] && [ "$name" != "$HOST_ID" ] || continue
         cp "$h" "$st/theirs/$name" || continue
-        cmp -s "$st/theirs/$name" "$st/received/$name" || cmp -s "$st/theirs/$name" "$st/mine" || news=1
+        if claude_is_news "$st/theirs/$name" "$name"; then news=1; fi
     done
     if [ "$news" = 0 ] && [ "${#opts[@]}" -eq 0 ] && cmp -s "$st/mine" "$st/announced" && [ -f "$st/start" ] \
         && [ -z "$(find "${trees[@]}" -newer "$st/start" -print -quit)" ] && [ -z "$(find "$st/start" -mmin +360)" ]; then
@@ -117,6 +120,62 @@ sync_claude() {
         problem
     fi
     log "claude: synced"
+}
+
+# claude_is_news <list> <host>: true unless everything on that host's list has been here
+claude_is_news() { ! cmp -s "$1" "$CLAUDE_STATE/received/$2" && ! cmp -s "$1" "$CLAUDE_STATE/mine"; }
+
+# claude_news: "ok", "<host>:<time of its list>" for each host with news, "|", and who synced
+# last if that was another host
+claude_news() {
+    local f out=ok last
+    for f in "$SYNC_ROOT/claude/lists"/*; do
+        [ -f "$f" ] && [ "${f##*/}" != "$HOST_ID" ] || continue
+        if claude_is_news "$f" "${f##*/}"; then out+=" ${f##*/}:$(stat -c %Y "$f")"; fi
+    done
+    last=$(ls -t "$SYNC_ROOT/claude/lists" 2>/dev/null | head -1 || true)
+    if [ -n "$last" ] && [ "$last" != "$HOST_ID" ]; then
+        last="$last at $(date -r "$SYNC_ROOT/claude/lists/$last" '+%a %H:%M')"
+    else
+        last=""
+    fi
+    echo "$out | $last"
+}
+
+# Called by the claude function in system/function. Messages go to stderr. Nothing here may keep
+# Claude Code from starting, so a read that hangs on the mount is left behind after 2 s.
+claude_pull() {
+    local st="$CLAUDE_STATE" news new hosts="" left end=$((SECONDS + CLAUDE_WAIT))
+    say() { echo "filen-sync: $*" >&2; }
+    trap 'echo >&2; exit 0' INT
+    if ! awk -v m="$FILEN_MOUNT" '$2 == m { found = 1 } END { exit !found }' /proc/mounts; then
+        say "Filen is not running; sessions from other machines may be missing"; return
+    fi
+    if ! flock -n "$STATE_DIR/lock" true && [ -n "$(find "$STATE_DIR/started" -mmin +10 2>/dev/null)" ]; then
+        say "a sync has been running since $(date -r "$STATE_DIR/started" '+%a %H:%M'); if it is stuck, restart the Filen client"; return
+    fi
+    while :; do
+        if [ -f "$st/problem" ]; then say "$(cat "$st/problem")"; return; fi
+        if ! IFS= read -r -t 2 news < <(claude_news 2>/dev/null); then
+            say "Filen does not respond; sessions from other machines may be missing"; return
+        fi
+        new=${news%% |*} new=${new#ok} new=${new# }
+        if [ -z "$new" ]; then
+            if [ -n "$hosts" ]; then say "done"; elif [ -n "${news#*| }" ]; then say "last synced by ${news#*| }"; fi
+            return
+        fi
+        if [ -z "$hosts" ]; then
+            hosts=$(sed 's/:[0-9]*//g' <<< "$new")
+            # waited in vain for exactly this before: do not make every start slow
+            if [ "$new" = "$(cat "$st/waited" 2>/dev/null)" ]; then break; fi
+            say "getting sessions from $hosts (Ctrl-C to skip)"
+        fi
+        left=$((end - SECONDS))
+        if [ "$left" -le 0 ]; then printf '%s\n' "$new" > "$st/waited"; break; fi
+        timeout --foreground "$left" $SYNC_START || true
+        sleep 0.5
+    done
+    say "$hosts has not finished uploading; continuing a session from there now can lose its last turns"
 }
 
 claude_bisync() {
@@ -265,6 +324,8 @@ for a in "$@"; do
         *) args+=("$a") ;;
     esac
 done
+if [ "${args[*]}" = pull ]; then claude_pull; exit 0; fi
+
 # Manual commands: own lock, failures exit 1.
 manual=()
 for a in "${args[@]}"; do
@@ -294,6 +355,8 @@ if ! flock -n 9; then
     if [ "$FORCE$RESYNC" = 00 ]; then log "another sync is running, skipping"; exit 0; fi
     log "waiting for the running sync to finish"; flock 9
 fi
+
+touch "$STATE_DIR/started"
 
 # A missing mount is the normal case when Filen is not running, but not for a typed command.
 if [ "$FORCE$RESYNC" != 00 ] && ! mountpoint -q "$FILEN_MOUNT"; then die "$FILEN_MOUNT is not mounted"; fi

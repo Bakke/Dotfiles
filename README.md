@@ -46,6 +46,11 @@ Filen mount, in `~/Filen/sync/`. If `~/Filen` is not mounted nothing is synced.
   | `filen-sync --force` | more than half of the files would go: only if that is right, on each machine that asks |
   | delete the `.conflict` file | a file changed on two machines: the newer kept its name, the other is beside it |
 
+  `claude` (a function in `system/function`) first fetches what the other machines
+  synced, so `/resume`, `claude --resume` and `claude -c` see it. It starts at once
+  when there is nothing new, waits at most 60 s, once, when there is (Ctrl-C skips),
+  and prints the problem above or that Filen is not running.
+
   Leave a session with `/exit` before you continue it on another machine. A
   window left open keeps its old conversation, and typing in it splits the session.
 - `zsh`: `~/.zsh_history`, which needs `EXTENDED_HISTORY` (set in `system/env`).
@@ -68,7 +73,7 @@ histdel --edit                              # remove lines from a copy in $EDITO
 Files: `scripts/filen-sync`, `scripts/zsh-history`, `config/filen-sync/claude.filter`,
 `config/systemd/user/filen-sync.{service,timer}`,
 `install/common/filen-sync.sh` (installer, also offered by `install/arch.sh`).
-Tests: `tests/filen-sync.sh`, `tests/filen-sync-claude.sh`, `tests/zsh-history.py`.
+Tests: each file in `tests/` runs on its own.
 
 ```
 # Set up on a machine (idempotent; host ids must differ between machines,

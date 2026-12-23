@@ -147,3 +147,12 @@ histdel() {
     HISTSIZE=$size
     fc -R
 }
+
+# Claude Code, after fetching the sessions of the other machines. Only for an interactive start.
+claude() {
+    if [[ -t 0 && -t 1 && ( $# -eq 0 || $1 == -* ) ]] && (( $+commands[filen-sync] )) \
+        && (( ! ${argv[(I)(-p|--print|-v|--version|-h|--help)]} )); then
+        filen-sync pull
+    fi
+    command claude "$@"
+}
