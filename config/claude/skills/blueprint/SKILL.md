@@ -71,7 +71,12 @@ through them today, each external fact has a source in `research.md`, every
 `[Likely]` the design depends on is measured or listed as an open question, and
 `git status` shows the feature folder and nothing else new.
 
-## 3. Draw
+## 3. Discuss
+
+Follow **Discuss** in `evidence.md`. The to-be diagram is drawn from the user's
+answers, so this comes before drawing.
+
+## 4. Draw
 
 Each diagram is a mermaid block answering one question, with a `title` and a
 label on every edge that is not obvious without one:
@@ -88,7 +93,7 @@ label on every edge that is not obvious without one:
 - **Sequence**: the changed flow, call by call.
 - **ER or state**: only when the feature changes schema or a lifecycle.
 
-Split a diagram when its PNG from section 5 is too wide or too dense to read
+Split a diagram when its PNG from section 6 is too wide or too dense to read
 without zoom, or when the check reports that the PNG conversion failed. Labels
 take `<br/>`, `<b>` and `<i>`; everything else is plain text, because
 Obsidian draws mermaid with its own renderer and shows markdown marks as typed.
@@ -107,7 +112,7 @@ change is necessary.
 Done when every change has a number and a row, every uncertain element has a
 row, and every other node carries a name that exists in the code.
 
-## 4. Phases
+## 5. Phases
 
 After the diagrams, one table: the order the feature ships in. A phase is an
 outcome someone can observe, usable on its own, stated without files or PRs;
@@ -123,13 +128,14 @@ its specific downside in one line under the table.
 `design.md` closes with two lists. **Decisions**, as the **Record** section of
 `evidence.md` defines them: every choice the design makes, with the rejected
 alternative. Then the numbered open questions: every `[Guessing]` row, and
-every decision only the user can make, each with a recommended answer.
+every decision still open, each with a recommended answer. **Discuss** the ones
+the user has not seen before you go to section 7.
 
 Tests have no number: each phase includes the tests for its own changes.
 
 Done when every numbered change belongs to exactly one phase.
 
-## 5. Check
+## 6. Check
 
 ```
 ${CLAUDE_SKILL_DIR}/check <folder>/design.md <scratch-dir>
@@ -143,7 +149,7 @@ rerun. The PNGs are scratch artefacts: delete them before the gate.
 Done when the command exits 0 on the final file and you have looked at every PNG
 since the last edit to a mermaid block.
 
-## 6. Disprove
+## 7. Disprove
 
 Follow **Disprove** in the same `evidence.md`, with the folder as the document.
 The reviser attacks each table row and each unlisted node's name against the
@@ -151,10 +157,10 @@ code, each external fact against its source, each diagram against the flow it
 claims to show, and the phase order against its dependencies. A finding that is
 plausible but not reproduced becomes an open question.
 
-Done when **Disprove** is done and the check in section 5 has passed on the
+Done when **Disprove** is done and the check in section 6 has passed on the
 final file.
 
-## 7. Gate
+## 8. Gate
 
 Stop and hand the folder to the user: its path, one line per diagram, the phases,
 the open questions, and what the reviser overturned. The user reads in Obsidian
@@ -185,12 +191,12 @@ file as it stands on disk. The `status` line is the one thing you write without
 a new approval, because it records that decision.
 
 This rule holds for as long as the folder exists, in every skill: after
-approval, `design.md` changes only through the check in section 5 and a new
+approval, `design.md` changes only through the check in section 6 and a new
 approval from the user. A revision that `planning` or `orchestrate` asks for
 is this same gate: set `status: draft`, make the change, run the check, show
 the change, and wait for the approval.
 
-## 8. Hand off
+## 9. Hand off
 
 Call the `Skill` tool with `planning`. Tell it the folder: it reads `design.md`
 and `research.md` first, treats approved diagrams and phases as settled, writes

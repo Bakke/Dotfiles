@@ -1,8 +1,8 @@
 # Evidence
 
 Shared by `planning` and `blueprint`: how every claim becomes **certain** before
-the user sees it, and what the document keeps of it. "The document" is the plan
-or the blueprint being written.
+the user approves it, how the user's decisions are taken, and what the document
+keeps of both. "The document" is the plan or the blueprint being written.
 
 ## Explore
 
@@ -87,10 +87,32 @@ tell the user in chat must already be in the document.
   when (the user and the date, or "recommended, not confirmed"), the
   alternative rejected and its specific downside.
 
+## Discuss
+
+The user takes the decisions, before any reviewer sees the document. A decision
+is every choice with a viable alternative: scope, approach, trade-off, order.
+
+Tell the user what you found, the uncomfortable part first, and the approach you
+recommend. Then put the decisions to them in the rounds of the `grilling` skill
+(call it with the `Skill` tool): each with the alternatives, the specific
+downside of each, and your recommended answer. End the turn after each round and
+wait, in auto mode too. When you see no decision to take, say so, give the
+approach, and wait for the user's word on that.
+
+A claim that is still `[Likely]` or `[Guessing]` is no reason to postpone the
+discussion: show its tag.
+
+Done when the user has answered or explicitly deferred every decision, and each
+one is written down as **Record** says.
+
 ## Disprove
 
-- If an `advisor` tool is available, call it before writing the document and
-  again before declaring it done; when it conflicts with your evidence, say so to
+**Entry condition**: every decision in the document carries the user's answer or
+their explicit deferral. A decision that came up while you wrote the document
+goes through **Discuss** first.
+
+- If an `advisor` tool is available, call it when **Discuss** is done and
+  again before declaring the document done; when it conflicts with your evidence, say so to
   it and let the constraint, not the rank, decide.
 - Spawn one `general-purpose` **reviser** agent, briefed with the document's
   path and the primary sources, told to *disprove* each claim and argue against
@@ -104,6 +126,8 @@ tell the user in chat must already be in the document.
 - Send the changed document back to the same reviser, naming what you changed.
   A round counts when the reviser has answered; fixes it has not seen are not
   confirmed.
+- A finding against a decision the user took goes back to the user, with the
+  evidence. The decision stands until they change it.
 - After 3 rounds with disagreement left, apply the fixes you reproduced, mark
   them as not confirmed, then stop and ask the user whether to continue. Give
   the user the open findings and what each round changed. If the user says

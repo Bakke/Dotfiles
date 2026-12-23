@@ -5,11 +5,12 @@ description: Investigate, verify and plan a multi-step change until the plan is 
 
 # Planning
 
-A plan is a set of claims plus a sequence of PRs. The work is making every claim
-**certain** before the user sees it. Nothing is implemented in this phase: a spike
-is allowed, uncommitted, and reverted before the plan is written.
+A plan is a set of claims plus a sequence of PRs. The work is taking every
+decision with the user, and making every claim **certain** before they approve
+it. Nothing is implemented in this phase: a spike is allowed, uncommitted, and
+reverted before the plan is written.
 
-The method for sections 1, 2, 3 and 5 is [`evidence.md`](evidence.md), shared
+The method for sections 1 to 4 and 6 is [`evidence.md`](evidence.md), shared
 with the `blueprint` skill. Read it before starting.
 
 **Feature folder.** Every plan lives in a feature folder (**Folder** in
@@ -27,7 +28,7 @@ folder with a `design.md`, its status decides what the folder is:
   and `git log <commit>..HEAD` on the files it touches, with `commit` from the
   design's frontmatter, shows what changed since. Three outcomes:
   - Nothing touches the design: the approved diagrams, measurements and phases
-    are settled. Sections 1 to 3 then cover only what the design leaves open,
+    are settled. Sections 1 to 4 then cover only what the design leaves open,
     and what a step needs that a design does not hold (files, tests,
     verification commands).
   - Names or places changed but the flow is the same (a rename, a moved file):
@@ -68,7 +69,13 @@ Done when each `[Likely]` on the critical path is `[Certain]` or explicitly
 accepted as a risk, and every scratch edit is reverted and every scratch artefact
 (databases, files) is gone.
 
-## 4. Write the plan
+## 4. Discuss
+
+Start `plan.md` with the findings and the open decisions (sections 0 to 4 and 6
+of [`plan-template.md`](plan-template.md)), then follow **Discuss** in
+`evidence.md`. The steps wait for the user's answers.
+
+## 5. Write the plan
 
 `plan.md` in the feature folder, shaped by
 [`plan-template.md`](plan-template.md): premise
@@ -79,15 +86,15 @@ and merged before the change that needed it, so the main PR's diff is only the
 main change. A roadblock discovered later, during execution, is a new phase-0
 step added to the plan, never scope folded into the executor's PR. Where several
 ways reach a goal, list the **alternatives** with the specific downside of each
-and give one **recommendation**. Close with the decisions only the user can make
-and what was not checked.
+and give one **recommendation**. Close with the decisions and what was not
+checked.
 
 With a `design.md`, group the steps under the design's phases and name in
 each step the numbered changes it implements. A roadblock the design did not
 place in a phase still goes first, and the user must approve it as an addition
 to the design.
 
-## 5. Review until solid
+## 6. Review until solid
 
 Follow **Disprove** in `evidence.md`, with `plan.md` as the document.
 
@@ -95,11 +102,11 @@ Follow **Disprove** in `evidence.md`, with `plan.md` as the document.
 reviser has nothing left or the user ended the loop, and every step has a
 verification the executor can run.
 
-## 6. Discuss, then hand off
+## 7. Approve, then hand off
 
-Bring it to the user: the uncomfortable answer first, the numbers in a table, the
-decisions as a short list. Every message that presents or updates the plan ends
-with two labelled lines, as a review does:
+Bring it to the user: the uncomfortable answer first, the numbers in a table,
+what the review overturned, and any decision it reopened. Every message that
+presents or updates the plan ends with two labelled lines, as a review does:
 
 - `Not checked:` what mattered and was not verified, and why that is acceptable.
 - `Uncertain:` every claim still `[Likely]` or `[Guessing]` that the plan rests on.
