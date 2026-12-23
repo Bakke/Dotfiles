@@ -23,14 +23,31 @@ git -C ~/.dotfiles pull && ~/.dotfiles/install.sh
 
 ## Filen sync (Claude Code sessions, zsh history)
 `filen-sync` keeps per-machine state in step between machines through the
-Filen mount. Layout: `~/Filen/sync/<thing>/hosts/<host-id>/`. Each host mirrors
-its own data into its host folder and pulls from the others. If `~/Filen` is
-not mounted the run is a no-op.
+Filen mount, in `~/Filen/sync/`. If `~/Filen` is not mounted nothing is synced.
 
-- `claude`: `~/.claude/{projects,file-history,private,rules}` (newest file wins, missing
-  files created) and `history.jsonl` (union, ordered by timestamp). Sessions,
-  per-project memory, file history for /rewind, prompt history, the
-  identity-leak block list and personal rules.
+- `claude`: sessions, per-project memory, `/rewind` history, plans, tasks,
+  personal rules and the identity-leak block list, as listed in
+  `config/filen-sync/claude.filter`. Synced both ways with `rclone bisync`, and
+  only when something changed. Deletions spread, Claude Code's own 30-day
+  cleanup included. What a sync replaces or deletes is kept 14 days in
+  `~/.local/state/filen-sync/claude/replaced/<day>/` (the last version of each
+  day). To remove a session for good, delete it there too, on every machine.
+  Prompt history (`history.jsonl`) is not synced.
+
+  First sync on a machine: copy those folders of `~/.claude` somewhere else,
+  run `filen-sync --resync` and wait until Filen has uploaded everything. The
+  result is the union of the machine and Filen; the newer file wins.
+
+  `~/.local/state/filen-sync/claude/problem` exists when a sync needs you:
+
+  | It says | Do |
+  |---|---|
+  | run `filen-sync --resync` | that; files deleted since the last sync may return |
+  | `filen-sync --force` | more than half of the files would go: only if that is right, on each machine that asks |
+  | delete the `.conflict` file | a file changed on two machines: the newer kept its name, the other is beside it |
+
+  Leave a session with `/exit` before you continue it on another machine. A
+  window left open keeps its old conversation, and typing in it splits the session.
 - `zsh`: `~/.zsh_history`, which needs `EXTENDED_HISTORY` (set in `system/env`).
   One entry per command: the newest use on any host wins, capped to the newest
   `SAVEHIST` entries (read from `system/env`, override with
@@ -46,27 +63,28 @@ histdel --edit                              # remove lines from a copy in $EDITO
   Deletions apply on every machine at its next sync. Only a hash of the command
   is kept (`~/.local/state/filen-sync/zsh/deleted`). Other running shells keep a
   deleted entry in memory until they exit, but do not write it back. To retire a
-  machine, delete its folder under `~/Filen/sync/zsh/hosts/`.
+  machine, delete its `zsh/hosts/<host-id>/` and `claude/lists/<host-id>` in `~/Filen/sync/`.
 
-Files: `scripts/filen-sync`, `scripts/zsh-history`, `config/systemd/user/filen-sync.{service,timer}`,
+Files: `scripts/filen-sync`, `scripts/zsh-history`, `config/filen-sync/claude.filter`,
+`config/systemd/user/filen-sync.{service,timer}`,
 `install/common/filen-sync.sh` (installer, also offered by `install/arch.sh`).
-Tests: `tests/filen-sync.sh`, `tests/zsh-history.py`.
+Tests: `tests/filen-sync.sh`, `tests/filen-sync-claude.sh`, `tests/zsh-history.py`.
 
 ```
 # Set up on a machine (idempotent; host ids must differ between machines,
 # default is hostname + part of /etc/machine-id)
 ~/.dotfiles/install/common/filen-sync.sh [host-id] [--no-hooks]
 
-filen-sync --now [module...]                # manual run, e.g. `filen-sync --now zsh`
+filen-sync [module...]                      # manual run, e.g. `filen-sync zsh`
 journalctl --user -u filen-sync -n 50       # logs
 ```
 
-The installer symlinks the script and units, enables a 2 min timer, and adds
+The installer symlinks the script and units, enables a 1 min timer, and adds
 `Stop`/`SessionEnd` hooks to `~/.claude/settings.json` that kick the service
 (backup in `settings.json.pre-filen-sync.bak`). Config overrides go in
 `~/.config/filen-sync.conf` (`FILEN_SYNC_HOST_ID`, `FILEN_SYNC_MODULES`,
 `FILEN_SYNC_MOUNT`, ...). Requires the same username and project paths on both
-machines, a systemd user instance, rsync, jq and python.
+machines, a systemd user instance, rsync, rclone, jq, gawk and python.
 
 DBeaver preferences (including keybindings) are copied by hand, never by the
 timer: `push:dbeaver` sends this machine's preference files to

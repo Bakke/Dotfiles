@@ -2,15 +2,17 @@
 # filen-sync: two-way sync of per-machine state between machines through a
 # Filen mount. Safe to run when the mount is absent: it just exits.
 #
-# Layout on Filen:  <mount>/sync/<module>/hosts/<host-id>/...
-# Each host mirrors its own data into its own folder and pulls from every other
-# host's folder. Modules:
-#   claude  ~/.claude/{projects,file-history,private,rules}: newest file wins, missing files
-#           are created. history.jsonl: union, ordered by timestamp.
+# Modules, with their layout under <mount>/sync/:
+#   claude  parts of ~/.claude (config/filen-sync/claude.filter), synced both ways with rclone
+#           bisync against claude/shared/. claude/lists/<host-id>: what each host last saw there.
 #   zsh     ~/.zsh_history (needs EXTENDED_HISTORY): the newest use of each command on any
 #           host, minus what histdel deleted, capped to SAVEHIST entries. See scripts/zsh-history.
+#           zsh/hosts/<host-id>/: each host's copy.
+# Design: docs/plans/2026-12-22-filen-sync-replan/plan.md
 #
-# Usage: filen-sync [--now] [module...]      (--now skips the throttle)
+# Usage: filen-sync [module...]
+#        filen-sync --resync                 first claude sync on a machine: union, newer file wins
+#        filen-sync --force                  let a claude sync delete more than half of the files
 #        filen-sync push:dbeaver [--force]   DBeaver preferences to Filen (DBeaver closed)
 #        filen-sync pull:dbeaver             Filen to DBeaver; old files kept in <state>/dbeaver/prev/
 #        See docs/dbeaver-filen-sync.md.
@@ -18,7 +20,6 @@ set -euo pipefail
 
 # ---- configuration -----------------------------------------------------------
 FILEN_MOUNT="${FILEN_SYNC_MOUNT:-$HOME/Filen}"
-MIN_INTERVAL="${FILEN_SYNC_MIN_INTERVAL:-60}"   # seconds between syncs; a kick inside the window waits, it is not dropped
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/filen-sync.conf"
 [ -f "$CONF" ] && . "$CONF"
 HOST_ID="${FILEN_SYNC_HOST_ID:-$(hostname)-$(cut -c1-6 /etc/machine-id)}"
@@ -27,10 +28,12 @@ MODULES="${FILEN_SYNC_MODULES:-zsh claude}"
 SYNC_ROOT="${FILEN_SYNC_ROOT:-$FILEN_MOUNT/sync}"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/filen-sync"
 RSYNC_OPTS=(-t --no-perms --no-owner --no-group)
-RSYNC_TREE_OPTS=("${RSYNC_OPTS[@]}" -rO --modify-window=2 --exclude='*.tmp' --exclude='.*.swp')
 
 CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-CLAUDE_TREES=(projects file-history private rules)
+CLAUDE_FILTER="$(dirname "$(readlink -f "$0")")/../config/filen-sync/claude.filter"
+CLAUDE_TREES=(projects file-history plans tasks rules private)   # as in the filter
+CLAUDE_STATE="$STATE_DIR/claude"
+CLAUDE_KEEP_DAYS=14   # local copies of what a sync replaced or deleted
 
 export FILEN_SYNC_ZSH_HISTFILE="${FILEN_SYNC_ZSH_HISTFILE:-$HOME/.zsh_history}"   # zsh-history reads it too
 ZSH_HISTFILE="$FILEN_SYNC_ZSH_HISTFILE"
@@ -44,87 +47,115 @@ DBEAVER_PROC="${FILEN_SYNC_DBEAVER_PROC:-dbeaver}"   # process name (pgrep -x) t
 # ---- helpers -----------------------------------------------------------------
 log() { printf '%s %s\n' "$(date '+%F %T')" "$*"; }
 
-# other_hosts <module>: folders of every other host for a module, one per line
-other_hosts() {
-    local h
-    for h in "$SYNC_ROOT/$1/hosts"/*/; do
-        h="${h%/}"
-        [ -d "$h" ] && [ "$(basename "$h")" != "$HOST_ID" ] && printf '%s\n' "$h"
-    done
-}
-
 # own_dir <module>: this host's folder for a module, created
 own_dir() { local d="$SYNC_ROOT/$1/hosts/$HOST_ID"; mkdir -p "$d"; printf '%s\n' "$d"; }
 
-# mid_write <file>: true if the last entry is not finished (no final newline, or a line continued with a backslash)
-mid_write() {
-    [ -s "$1" ] && { [ -n "$(tail -c1 "$1")" ] || [ "$(tail -c2 "$1")" = '\' ]; }
-}
-
-# complete_lines <file>: the file without a last line that has no newline yet
-complete_lines() {
-    [ -f "$1" ] || return 0
-    if [ -n "$(tail -c1 "$1")" ]; then head -n -1 "$1"; else cat "$1"; fi
-}
-
-# write_if_changed <label> <out>: stdin becomes <out> (mode 600, atomic) unless it is already identical
-write_if_changed() {
-    local label=$1 out=$2 tmp before=0
-    tmp=$(mktemp "$(dirname "$out")/.$(basename "$out").XXXXXX")
-    cat > "$tmp"
-    chmod 600 "$tmp"
-    if [ -f "$out" ] && cmp -s "$tmp" "$out"; then
-        rm -f "$tmp"
-    else
-        [ -f "$out" ] && before=$(grep -c '' "$out")
-        mv -f "$tmp" "$out"
-        log "$label: $(basename "$out") rewritten ($before -> $(grep -c '' "$out") lines)"
-    fi
-}
-
-# sort_entries: stdin "<timestamp>\t<seq>\t<entry>" -> entries by timestamp, then input order
-sort_entries() { sort -t $'\t' -k1,1n -k2,2n | cut -f3-; }
-
 # ---- claude ------------------------------------------------------------------
-sync_claude() {
-    local own h d others
-    own=$(own_dir claude)
-    mapfile -t others < <(other_hosts claude)
-    for d in "${CLAUDE_TREES[@]}"; do mkdir -p "$CLAUDE_DIR/$d"; done
-
-    for h in "${others[@]}"; do
-        for d in "${CLAUDE_TREES[@]}"; do
-            [ -d "$h/$d" ] || continue
-            log "claude: pull $d from $(basename "$h")"
-            timeout 900 rsync "${RSYNC_TREE_OPTS[@]}" --update "$h/$d/" "$CLAUDE_DIR/$d/"
-        done
-    done
-
-    if mid_write "$CLAUDE_DIR/history.jsonl"; then
-        log "claude: history.jsonl is mid-write, merging next run"
-    else
-        claude_merge_history "$CLAUDE_DIR/history.jsonl" "${others[@]/%//history.jsonl}" \
-            | write_if_changed claude "$CLAUDE_DIR/history.jsonl"
-    fi
-
-    for d in "${CLAUDE_TREES[@]}"; do
-        log "claude: push $d"
-        timeout 900 rsync "${RSYNC_TREE_OPTS[@]}" --delete "$CLAUDE_DIR/$d/" "$own/$d/"
-    done
-    [ -f "$CLAUDE_DIR/history.jsonl" ] && rsync "${RSYNC_OPTS[@]}" "$CLAUDE_DIR/history.jsonl" "$own/history.jsonl"
-    date '+%F %T' > "$own/last-sync"
+# problem [text]: what the user must know about the claude sync; without text, all is well
+problem() {
+    if [ $# -eq 0 ]; then rm -f "$CLAUDE_STATE/problem"; return; fi
+    log "claude: $1"
+    printf '%s\n' "$1" > "$CLAUDE_STATE/problem"
 }
 
-# claude_merge_history <file>...: union of the files, deduplicated, ordered by timestamp
-claude_merge_history() {
-    local f
-    for f in "$@"; do complete_lines "$f"; done \
-        | awk -v OFS='\t' '
-            /^\{.*"timestamp":[0-9]+.*\}$/ && !seen[$0]++ {
-                ts = $0; sub(/.*"timestamp":/, "", ts); sub(/[^0-9].*/, "", ts)
-                print ts, NR, $0
-            }' \
-        | sort_entries
+sync_claude() {
+    local st="$CLAUDE_STATE" hub="$SYNC_ROOT/claude" h name news=0 opts=() trees=() d conflicts err
+    umask 077
+    mkdir -p "$st"/{bisync,theirs,received}
+    touch "$st"/{gone,mine}
+    for d in "${CLAUDE_TREES[@]}"; do [ -d "$CLAUDE_DIR/$d" ] && trees+=("$CLAUDE_DIR/$d"); done
+
+    if [ "$RESYNC" = 1 ]; then
+        mkdir -p "$hub"/{shared,lists}
+        # the file by which bisync knows that it sees the real folder; same date on both sides
+        [ -f "$hub/shared/RCLONE_TEST" ] || { touch "$CLAUDE_DIR/RCLONE_TEST"; cp -p "$CLAUDE_DIR/RCLONE_TEST" "$hub/shared/"; }
+        cp -p "$hub/shared/RCLONE_TEST" "$CLAUDE_DIR/"
+        cp "$CLAUDE_FILTER" "$st/filter"
+        opts+=(--resync --resync-mode newer)
+    elif ! compgen -G "$st/bisync/*.path1.lst*" >/dev/null; then
+        problem "Claude data is not synced yet: run filen-sync --resync"; return
+    elif ! cmp -s "$CLAUDE_FILTER" "$st/filter"; then
+        problem "the list of synced Claude folders changed: run filen-sync --resync"; return
+    fi
+    if [ "$FORCE" = 1 ]; then opts+=(--force); fi
+
+    for h in "$hub/lists"/*; do
+        name=$(basename "$h")
+        [ -f "$h" ] && [ "$name" != "$HOST_ID" ] || continue
+        cp "$h" "$st/theirs/$name" || continue
+        cmp -s "$st/theirs/$name" "$st/received/$name" || cmp -s "$st/theirs/$name" "$st/mine" || news=1
+    done
+    if [ "$news" = 0 ] && [ "${#opts[@]}" -eq 0 ] && cmp -s "$st/mine" "$st/announced" && [ -f "$st/start" ] \
+        && [ -z "$(find "${trees[@]}" -newer "$st/start" -print -quit)" ] && [ -z "$(find "$st/start" -mmin +360)" ]; then
+        return
+    fi
+
+    touch "$st/start.new"
+    if ! claude_bisync "${opts[@]}" && { [ "$RESYNC" = 0 ] || ! claude_bisync "${opts[@]}"; }; then
+        rm -f "$st/start.new"
+        if grep -q 'Run with --force' "$st/log"; then
+            problem "more than half of the Claude files are gone or changed on one side; if that is right: filen-sync --force"
+        elif ! compgen -G "$st/bisync/*.path1.lst*" >/dev/null; then
+            problem "the Claude sync lost its records: run filen-sync --resync"
+        else
+            err=$(sed -n 's/^.*ERROR *: *//p' "$st/log" | head -1)
+            problem "Claude sync failed: ${err:-stopped halfway}; full log: $st/log"
+        fi
+        return
+    fi
+    claude_listed
+    if ! cmp -s "$st/mine" "$st/announced"; then
+        cp "$st/mine" "$hub/lists/$HOST_ID" && cp "$st/mine" "$st/announced"
+    fi
+    mv -f "$st/start.new" "$st/start"   # last: a run killed before this is repeated
+
+    find "$st/replaced" -mindepth 1 -maxdepth 1 -mtime +"$CLAUDE_KEEP_DAYS" -exec rm -r -- {} + 2>/dev/null || true
+    conflicts=$(find "${trees[@]}" -name '*.conflict[0-9]*')
+    if [ -n "$conflicts" ]; then
+        problem "changed on two machines, keep what you need and delete the .conflict file: $(head -1 <<< "$conflicts")"
+    else
+        problem
+    fi
+    log "claude: synced"
+}
+
+claude_bisync() {
+    rm -f "$CLAUDE_STATE"/bisync/*.lck   # we hold the lock of this script, so no other bisync runs
+    rclone bisync "$CLAUDE_DIR" "$SYNC_ROOT/claude/shared" \
+        --filters-file "$CLAUDE_STATE/filter" --workdir "$CLAUDE_STATE/bisync" \
+        --check-access --resilient --recover --conflict-resolve newer --conflict-loser num \
+        --backup-dir1 "$CLAUDE_STATE/replaced/$(date +%F)" \
+        --compare size,modtime --modify-window 2s --local-no-check-updated --color NEVER "$@" > "$CLAUDE_STATE/log" 2>&1
+}
+
+# After a run: <mine>, what is now on Filen, as "size<TAB>epoch<TAB>path"; <gone>, "path<TAB>date" of
+# files that left it; and which hosts' lists have arrived in full
+claude_listed() {
+    local st="$CLAUDE_STATE" name f
+    cp "$st/mine" "$st/before"
+    TZ=UTC awk -v OFS='\t' '!/^#/ && !/ "RCLONE_TEST"$/ {
+        t = $5; gsub(/[-T:]/, " ", t)
+        if ($5 !~ /[+]0000$/) bad = 1
+        path = $0; sub(/^[^"]*/, "", path); print $2, mktime(substr(t, 1, 19)), path
+    } END { exit bad }' "$st"/bisync/*.path2.lst | LC_ALL=C sort > "$st/mine.new"
+    mv -f "$st/mine.new" "$st/mine"
+    awk -F'\t' -v OFS='\t' 'FILENAME == ARGV[1] { here[$3]; next }
+        FILENAME == ARGV[2] { if (!($1 in here)) print; next }
+        !($3 in here) { print $3, $2 }' "$st/mine" "$st/gone" "$st/before" | tail -n 5000 > "$st/gone.new"
+    mv -f "$st/gone.new" "$st/gone"
+    for f in "$st"/theirs/*; do
+        [ -f "$f" ] || continue
+        name=$(basename "$f")
+        # arrived: on Filen in that version or a newer one, or deleted since; dates may differ by 2 s
+        if awk -F'\t' 'FILENAME == ARGV[1] { size[$3] = $1; date[$3] = $2; next }
+            FILENAME == ARGV[2] { gone[$1] = $2; next }
+            $3 in size ? (size[$3] == $1 ? date[$3] + 2 >= $2 : date[$3] > $2) : ($3 in gone && gone[$3] + 2 >= $2) { next }
+            { missing = 1; exit } END { exit missing }' "$st/mine" "$st/gone" "$f"; then
+            cp "$f" "$st/received/$name"
+        else
+            log "claude: waiting for files that $name has not finished uploading"
+        fi
+    done
 }
 
 # ---- zsh ---------------------------------------------------------------------
@@ -224,25 +255,25 @@ dbeaver_pull() {
 }
 
 # ---- main --------------------------------------------------------------------
-args=()
+args=() FORCE=0 RESYNC=0
 for a in "$@"; do
     case "$a" in
-        --now) MIN_INTERVAL=0 ;;
+        --now) ;;   # accepted for older callers; there is no throttle any more
+        --force) FORCE=1 ;;
+        --resync) RESYNC=1 ;;
+        -*) echo "filen-sync: unknown option $a" >&2; exit 2 ;;
         *) args+=("$a") ;;
     esac
 done
-[ "${#args[@]}" -gt 0 ] && MODULES="${args[*]}"
-
-# Manual commands: own lock, no throttle, failures exit 1.
-manual=() FORCE=0
+# Manual commands: own lock, failures exit 1.
+manual=()
 for a in "${args[@]}"; do
     case "$a" in
         push:dbeaver|pull:dbeaver) manual+=("$a") ;;
-        --force) FORCE=1 ;;
     esac
 done
 if [ "${#manual[@]}" -gt 0 ]; then
-    if [ "${#manual[@]}" -ne 1 ] || [ "${#args[@]}" -ne $(( 1 + FORCE )) ]; then
+    if [ "${#manual[@]}" -ne 1 ] || [ "${#args[@]}" -ne 1 ] || [ "$RESYNC" = 1 ]; then
         echo "usage: filen-sync push:dbeaver [--force] | pull:dbeaver" >&2
         exit 2
     fi
@@ -255,17 +286,17 @@ if [ "${#manual[@]}" -gt 0 ]; then
     exit
 fi
 
+if [ "$FORCE$RESYNC" != 00 ]; then MODULES=claude; elif [ "${#args[@]}" -gt 0 ]; then MODULES="${args[*]}"; fi
+
 mkdir -p "$STATE_DIR"
 exec 9>"$STATE_DIR/lock"
-if ! flock -n 9; then log "another sync is running, skipping"; exit 0; fi
-
-stamp="$STATE_DIR/last-sync"
-if [ -f "$stamp" ] && [ "$MIN_INTERVAL" -gt 0 ]; then
-    age=$(( $(date +%s) - $(stat -c %Y "$stamp") ))
-    [ "$age" -lt "$MIN_INTERVAL" ] && sleep $(( MIN_INTERVAL - age ))
+if ! flock -n 9; then
+    if [ "$FORCE$RESYNC" = 00 ]; then log "another sync is running, skipping"; exit 0; fi
+    log "waiting for the running sync to finish"; flock 9
 fi
 
-# A missing mount is the normal case when Filen is not running.
+# A missing mount is the normal case when Filen is not running, but not for a typed command.
+if [ "$FORCE$RESYNC" != 00 ] && ! mountpoint -q "$FILEN_MOUNT"; then die "$FILEN_MOUNT is not mounted"; fi
 if ! mountpoint -q "$FILEN_MOUNT"; then log "$FILEN_MOUNT not mounted, nothing to sync"; zsh_local; exit 0; fi
 if ! timeout 20 ls "$FILEN_MOUNT" >/dev/null 2>&1; then log "$FILEN_MOUNT mounted but not responding, skipping"; zsh_local; exit 0; fi
 
@@ -275,5 +306,5 @@ for m in $MODULES; do
         *) log "unknown module '$m', skipping" ;;
     esac
 done
-touch "$stamp"
+if [ "$FORCE$RESYNC" != 00 ] && [ -f "$CLAUDE_STATE/problem" ]; then exit 1; fi
 log "done"

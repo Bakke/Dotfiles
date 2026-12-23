@@ -1,0 +1,12 @@
+# What filen-sync syncs from ~/.claude. A change here needs `filen-sync --resync` on every machine.
+- *.tmp
+- .*.swp
+- *.partial
++ /RCLONE_TEST
++ /projects/**
++ /file-history/**
++ /plans/**
++ /tasks/**
++ /rules/**
++ /private/**
+- *
