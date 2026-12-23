@@ -17,6 +17,8 @@ local servers = {
     'vue-language-server',
     'twiggy-language-server',
     'csharp-language-server',
+    'gopls',
+    'rust-analyzer',
 }
 
 -- Enable servers

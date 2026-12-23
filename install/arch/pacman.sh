@@ -44,6 +44,7 @@ apps=(
     ksnip # Annotate Screenshots
     7zip
     unzip
+    go
     rust
     ghostty
     alacritty # Fallback terminal
@@ -84,6 +85,8 @@ apps=(
 
     # Language servers (LSP)
     lua-language-server
+    gopls
+    rust-analyzer
 
     fwupd # Firmware update daemon
     hyprpolkitagent # Polkit agent for Hyprland

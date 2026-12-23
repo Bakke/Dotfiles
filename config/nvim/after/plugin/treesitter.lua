@@ -11,6 +11,7 @@ local treesitter_languages = {
   'php',
   'python',
   'regex',
+  'rust',
   'scss',
   'vue',
   'yaml',
