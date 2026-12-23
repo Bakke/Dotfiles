@@ -46,9 +46,9 @@ fi
 
 export FZF_DEFAULT_OPTS="-m --height 50% --border --layout=reverse --ansi"
 
-# Keep 10000 lines of history within the shell and save it to ~/.zsh_history:
-HISTSIZE=10000
-SAVEHIST=10000
+# Keep 20000 lines of history within the shell and save it to ~/.zsh_history:
+HISTSIZE=20000
+SAVEHIST=20000
 HISTFILE=~/.zsh_history
 HISTIGNORE="&:ls:[bf]g:exit:history:pwd"
 HISTTIMEFORMAT='%F %T '

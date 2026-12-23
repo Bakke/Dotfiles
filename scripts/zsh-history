@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""Merge zsh history between machines, and delete entries from it.
+
+  zsh-history merge <keep> [<hosts-dir>]   called by filen-sync; <hosts-dir>/*/{zsh_history,deleted}
+                                           exit 3: a copy could not be read, so do not replace any
+  zsh-history delete [--edit]              called by histdel; pick in fzf, or in $EDITOR
+
+For each command the newest use wins. A missing entry is never taken as deleted: deletions are
+recorded in <state>/zsh/deleted as "<epoch> <sha256 of the command>".
+Design: docs/plans/2026-12-22-filen-sync-replan/plan.md
+"""
+import contextlib
+import hashlib
+import os
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
+import time
+
+HOME = os.path.expanduser('~')
+HISTFILE = os.environ.get('FILEN_SYNC_ZSH_HISTFILE') or f'{HOME}/.zsh_history'
+STATE = os.path.join(os.environ.get('XDG_STATE_HOME') or f'{HOME}/.local/state', 'filen-sync/zsh')
+DELETED = f'{STATE}/deleted'
+HEAD = re.compile(rb': (\d+):\d+;')
+
+
+# ---- history format: bytes, ": <epoch>:<duration>;<command>", newlines in a command as "\<newline>"
+
+def entries(data):
+    """Finished entries; a last line without a newline is left out."""
+    data = data[:data.rfind(b'\n') + 1]
+    return [e for e in re.split(rb'(?<!\\)\n', data) if e]
+
+
+def used(entry):
+    m = HEAD.match(entry)
+    return int(m[1]) if m else 0
+
+
+def command(entry):
+    # zsh stores bytes 0x83-0xa2 as 0x83 followed by the byte with bit 5 flipped
+    raw = re.sub(rb'\x83(.)', lambda m: bytes([m[1][0] ^ 32]), HEAD.sub(b'', entry, count=1), flags=re.S)
+    return raw.replace(b'\\\n', b'\n')
+
+
+def key(entry):
+    # zsh treats commands that differ only in blanks as the same
+    return hashlib.sha256(b' '.join(command(entry).split())).hexdigest()
+
+
+def newest(items):
+    best = {}
+    for e in items:
+        k = key(e)
+        if k not in best or used(e) > used(best[k]):
+            best[k] = e
+    return best
+
+
+def merge(own, copies, deleted, keep):
+    """The new list of entries, or None when <own> needs no change."""
+    def alive(k, e):
+        return used(e) > deleted.get(k, -1)
+    mine = newest(own)
+    every = newest([*own, *(e for c in copies for e in c)])
+    alive_now = [(k, e) for k, e in every.items() if alive(k, e)]
+    top = sorted(alive_now, key=lambda i: (used(i[1]), i[0]), reverse=True)[:keep]
+    added = any(k not in mine or used(e) > used(mine[k]) for k, e in top)
+    removed = any(not alive(k, e) for k, e in mine.items())
+    if not added and not removed:
+        return None
+    chosen = {k for k, _ in top}
+    return sorted((e for k, e in every.items() if k in chosen), key=used)
+
+
+def deletions(data):
+    out = {}
+    for m in re.finditer(rb'^(\d+) ([0-9a-f]{64})$', data, re.M):
+        k = m[2].decode()
+        out[k] = max(out.get(k, -1), int(m[1]))
+    return out
+
+
+# ---- files
+
+def read(path):
+    try:
+        with open(path, 'rb') as f:
+            return f.read()
+    except FileNotFoundError:
+        return b''
+
+
+def write(path, data):
+    path = os.path.realpath(path)
+    fd, tmp = tempfile.mkstemp(prefix=f'.{os.path.basename(path)}.', dir=os.path.dirname(path))
+    try:
+        with os.fdopen(fd, 'wb') as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
+
+
+@contextlib.contextmanager
+def locked():
+    """zsh's own history lock (lockhistfile in Src/hist.c). Also guards DELETED."""
+    lock, mine = f'{HISTFILE}.LOCK', f'/pid-{os.getpid()}/host-{os.uname().nodename}'
+    give_up = time.monotonic() + 20
+    while True:
+        try:
+            os.symlink(mine, lock)
+            break
+        except FileExistsError:
+            with contextlib.suppress(FileNotFoundError):
+                if time.time() - os.lstat(lock).st_mtime > 10:
+                    os.unlink(lock)
+                    continue
+        if time.monotonic() > give_up:
+            sys.exit(f'zsh-history: {lock} is held, trying again next time')
+        time.sleep(0.05)
+    try:
+        yield
+    finally:
+        with contextlib.suppress(OSError):
+            if os.readlink(lock) == mine:
+                os.unlink(lock)
+
+
+def save_deletions(new):
+    os.makedirs(STATE, mode=0o700, exist_ok=True)
+    old = deletions(read(DELETED))
+    both = {k: max(old.get(k, -1), new.get(k, -1)) for k in {*old, *new}}
+    if both != old:
+        write(DELETED, ''.join(f'{t} {k}\n' for k, t in both.items()).encode())
+    return both
+
+
+def update(copies, new_deletions, keep):
+    """Merge into HISTFILE under the lock. Returns (entries before, entries after), or None if unchanged."""
+    with locked():
+        deleted = save_deletions(new_deletions)
+        data = read(HISTFILE)
+        own = entries(data)
+        merged = merge(own, copies, deleted, keep)
+        # zsh writes under the lock, so an unfinished last line is damage; zsh would glue the next command to it
+        cut = data != b'' and not data.endswith(b'\n')
+        if merged is None and not cut:
+            return None
+        if merged is None:
+            merged = own
+        write(HISTFILE, b''.join(e + b'\n' for e in merged))
+        return len(own), len(merged)
+
+
+# ---- commands
+
+def cmd_merge(keep, hosts=None):
+    copies, deleted, unreadable = [], {}, []
+    # read the mount before taking the lock: a hang there must not block the shells
+    if hosts:
+        try:
+            names = sorted(os.listdir(hosts))
+        except OSError as e:
+            names = []
+            unreadable.append(str(e))
+        for name in names:
+            try:
+                copies.append(entries(read(f'{hosts}/{name}/zsh_history')))
+                for k, t in deletions(read(f'{hosts}/{name}/deleted')).items():
+                    deleted[k] = max(deleted.get(k, -1), t)
+            except NotADirectoryError:
+                continue
+            except OSError as e:
+                unreadable.append(str(e))
+    if unreadable:
+        copies, deleted = [], {}
+    changed = update(copies, deleted, keep)
+    if changed:
+        print(f'zsh: {os.path.basename(HISTFILE)} rewritten ({changed[0]} -> {changed[1]} entries)')
+    if unreadable:
+        print(f'zsh: {unreadable[0]}; copies on Filen left alone', file=sys.stderr)
+        sys.exit(3)
+
+
+def view(entry):
+    text = command(entry).decode('utf-8', 'replace').replace('\n', ' ⏎ ')
+    return ''.join(c if c.isprintable() else ' ' for c in text)[:2000]
+
+
+def pick(items):
+    """Entries marked in fzf."""
+    lines = [f'{i}\t{view(e)}' for i, e in enumerate(items)]
+    r = subprocess.run(
+        ['fzf', '--multi', '--tac', '--scheme=history', '--delimiter=\t', '--with-nth=2..',
+         '--header=Tab marks, Enter deletes on every machine, Esc cancels'],
+        input='\n'.join(lines).encode(), stdout=subprocess.PIPE)
+    return [items[int(l.split(b'\t')[0])] for l in r.stdout.splitlines()] if r.returncode == 0 else []
+
+
+def edit(items):
+    """Entries whose number is gone after editing a copy; the text is only for reading."""
+    editor = shlex.split(os.environ.get('EDITOR') or 'vi')
+    if os.path.basename(editor[0]) in ('vi', 'vim', 'nvim'):   # no copy in undo, swap or backup files
+        editor += ['-n', '-c', 'setlocal noundofile | set nobackup nowritebackup']
+    with tempfile.TemporaryDirectory(dir=os.environ.get('XDG_RUNTIME_DIR')) as d:
+        path = f'{d}/history'
+        with open(path, 'w') as f:
+            f.writelines(f'{i}\t{time.strftime("%F %H:%M", time.localtime(used(e)))}\t{view(e)}\n'
+                         for i, e in enumerate(items))
+        if subprocess.run([*editor, path]).returncode:
+            sys.exit('histdel: the editor failed, nothing deleted')
+        left = {int(m[1]) for m in re.finditer(rb'^(\d+)\t', read(path), re.M)}
+    if not left:
+        sys.exit('histdel: the copy is empty, nothing deleted')
+    return [e for i, e in enumerate(items) if i not in left]
+
+
+def cmd_delete(in_editor):
+    opened = int(time.time())       # a command used again after this stays
+    items = sorted(newest(entries(read(HISTFILE))).values(), key=used)
+    if not items:
+        sys.exit('histdel: the history is empty')
+    gone = edit(items) if in_editor else pick(items)
+    if not gone:
+        sys.exit('histdel: nothing deleted')
+    if in_editor:
+        try:
+            answer = input(f'histdel: delete {len(gone)} of {len(items)} entries on every machine? [y/N] ')
+        except (EOFError, KeyboardInterrupt):
+            answer = ''
+        if answer.strip().lower() not in ('y', 'yes'):
+            sys.exit('histdel: nothing deleted')
+    update([], {key(e): max(opened, used(e)) for e in gone}, sys.maxsize)
+    print(f'histdel: deleted {len(gone)}')
+
+
+def main(args):
+    if args[:1] == ['merge'] and len(args) in (2, 3) and args[1].isdigit() and int(args[1]) > 0:
+        cmd_merge(int(args[1]), *args[2:])
+    elif args in (['delete'], ['delete', '--edit']):
+        cmd_delete(len(args) == 2)
+    else:
+        sys.exit('usage: zsh-history merge <keep> [<hosts-dir>] | delete [--edit]')
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])

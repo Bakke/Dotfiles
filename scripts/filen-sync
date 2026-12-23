@@ -7,9 +7,8 @@
 # host's folder. Modules:
 #   claude  ~/.claude/{projects,file-history,private,rules}: newest file wins, missing files
 #           are created. history.jsonl: union, ordered by timestamp.
-#   zsh     ~/.zsh_history (needs EXTENDED_HISTORY): union of all hosts, minus
-#           what any host deleted since the previous run, ordered by timestamp,
-#           capped to SAVEHIST entries.
+#   zsh     ~/.zsh_history (needs EXTENDED_HISTORY): the newest use of each command on any
+#           host, minus what histdel deleted, capped to SAVEHIST entries. See scripts/zsh-history.
 #
 # Usage: filen-sync [--now] [module...]      (--now skips the throttle)
 #        filen-sync push:dbeaver [--force]   DBeaver preferences to Filen (DBeaver closed)
@@ -33,9 +32,10 @@ RSYNC_TREE_OPTS=("${RSYNC_OPTS[@]}" -rO --modify-window=2 --exclude='*.tmp' --ex
 CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 CLAUDE_TREES=(projects file-history private rules)
 
-ZSH_HISTFILE="${FILEN_SYNC_ZSH_HISTFILE:-$HOME/.zsh_history}"
+export FILEN_SYNC_ZSH_HISTFILE="${FILEN_SYNC_ZSH_HISTFILE:-$HOME/.zsh_history}"   # zsh-history reads it too
+ZSH_HISTFILE="$FILEN_SYNC_ZSH_HISTFILE"
 # entries to keep; follows SAVEHIST in the dotfiles zsh env so the sync and zsh agree on what is old
-ZSH_KEEP="${FILEN_SYNC_ZSH_KEEP:-$(sed -n 's/^SAVEHIST=\([0-9]*\).*/\1/p' "$HOME/.dotfiles/system/env" 2>/dev/null | tail -1)}"
+ZSH_KEEP="${FILEN_SYNC_ZSH_KEEP:-$(sed -n 's/^SAVEHIST=\([0-9]*\).*/\1/p' "$HOME/.dotfiles/system/env" 2>/dev/null | tail -1 || true)}"
 ZSH_KEEP="${ZSH_KEEP:-10000}"
 
 DBEAVER_PREFS="${XDG_DATA_HOME:-$HOME/.local/share}/DBeaverData/workspace6/.metadata/.plugins/org.eclipse.core.runtime/.settings"
@@ -128,80 +128,21 @@ claude_merge_history() {
 }
 
 # ---- zsh ---------------------------------------------------------------------
-# History entries look like ": <epoch>:<duration>;<command>"; a line ending in a
-# backslash continues into the next. Entries without a timestamp (written before
-# EXTENDED_HISTORY was on) sort first, in file order.
-#
-# A copy of each file as last seen is kept in $STATE_DIR/zsh. An entry that was
-# in a host's file last time and is gone now was deleted there (zsh trimming
-# the file counts), and is dropped from the merge everywhere.
+zsh_history() { "$(dirname "$(readlink -f "$0")")/zsh-history" "$@"; }
+
+# without the mount: only repairs a damaged file and applies deletions
+zsh_local() { case " $MODULES " in *" zsh "*) zsh_history merge "$ZSH_KEEP" || log "zsh: merge failed" ;; esac; }
+
 sync_zsh() {
-    local own st h name f others
+    local own
     own=$(own_dir zsh)
-    st="$STATE_DIR/zsh"; mkdir -p "$st"
-    mapfile -t others < <(other_hosts zsh)
-
-    local sources=()                                 # name old new, per host
-    for h in "${others[@]}"; do
-        name=$(basename "$h")
-        [ -s "$h/zsh_history" ] || continue          # absent or empty mirror: leave that host out of this run
-        cp "$h/zsh_history" "$st/$name.new"          # read the mount once; this copy becomes the snapshot
-        sources+=("$name" "$st/$name.last" "$st/$name.new")
-    done
-
-    if [ "${#sources[@]}" -eq 0 ]; then
-        :                                            # nothing to merge with
-    elif mid_write "$ZSH_HISTFILE"; then
-        log "zsh: local history is mid-write, retrying next run"
-        rm -f "$st"/*.new
-    else
-        zsh_merge_history local "$st/local.last" "$ZSH_HISTFILE" "${sources[@]}" \
-            | write_if_changed zsh "$ZSH_HISTFILE"
-        for f in "$st"/*.new; do mv -f "$f" "${f%.new}.last"; done
-        cp "$ZSH_HISTFILE" "$st/local.last"
+    if ! zsh_history merge "$ZSH_KEEP" "$SYNC_ROOT/zsh/hosts"; then
+        log "zsh: not copied to Filen this time"
+        return 0
     fi
-
-    [ -f "$ZSH_HISTFILE" ] && rsync "${RSYNC_OPTS[@]}" "$ZSH_HISTFILE" "$own/zsh_history"
+    if [ -s "$ZSH_HISTFILE" ]; then rsync "${RSYNC_OPTS[@]}" "$ZSH_HISTFILE" "$own/zsh_history"; fi
+    if [ -f "$STATE_DIR/zsh/deleted" ]; then rsync "${RSYNC_OPTS[@]}" "$STATE_DIR/zsh/deleted" "$own/deleted"; fi
     date '+%F %T' > "$own/last-sync"
-}
-
-# zsh_merge_history <name> <old> <new>...: union of every <new> minus entries missing
-# from a <new> that were in its <old>, deduplicated, ordered by timestamp, newest $ZSH_KEEP
-zsh_merge_history() {
-    while [ $# -ge 3 ]; do
-        printf '\036old %s\n' "$1"; complete_lines "$2"
-        printf '\036new %s\n' "$1"; complete_lines "$3"
-        shift 3
-    done | awk -v OFS='\t' '
-        function flush() {
-            if (cur == "") return
-            if (cur !~ /\\$/) {                              # an entry still waiting for its next line is dropped
-                if (mode == "old") old[src, cur] = 1
-                else if (!((src, cur) in new)) {
-                    new[src, cur] = 1
-                    if (!(cur in ts)) {
-                        entry[n++] = cur; ts[cur] = 0
-                        if (cur ~ /^: [0-9]+:[0-9]+;/) { t = substr(cur, 3); sub(/:.*/, "", t); ts[cur] = t }
-                    }
-                }
-            }
-            cur = ""
-        }
-        /^\036/                   { flush(); mode = substr($1, 2); src = $2; next }
-        /^: [0-9]+:[0-9]+;/       { flush(); cur = $0; next }
-        cur != "" && cur ~ /\\$/  { cur = cur "\n" $0; next }
-                                  { flush(); cur = $0 }
-        END {
-            flush()
-            for (k in old) if (!(k in new)) { split(k, p, SUBSEP); deleted[p[2]] = 1 }
-            for (i = 0; i < n; i++) {
-                e = entry[i]
-                if (e in deleted) continue
-                gsub(/\n/, "\001", e)                          # one line per entry for sort
-                print ts[entry[i]], i, e
-            }
-        }' \
-        | sort_entries | tail -n "$ZSH_KEEP" | tr '\001' '\n'
 }
 
 # ---- dbeaver (manual: push:dbeaver, pull:dbeaver) ------------------------------
@@ -325,8 +266,8 @@ if [ -f "$stamp" ] && [ "$MIN_INTERVAL" -gt 0 ]; then
 fi
 
 # A missing mount is the normal case when Filen is not running.
-if ! mountpoint -q "$FILEN_MOUNT"; then log "$FILEN_MOUNT not mounted, nothing to do"; exit 0; fi
-if ! timeout 20 ls "$FILEN_MOUNT" >/dev/null 2>&1; then log "$FILEN_MOUNT mounted but not responding, skipping"; exit 0; fi
+if ! mountpoint -q "$FILEN_MOUNT"; then log "$FILEN_MOUNT not mounted, nothing to sync"; zsh_local; exit 0; fi
+if ! timeout 20 ls "$FILEN_MOUNT" >/dev/null 2>&1; then log "$FILEN_MOUNT mounted but not responding, skipping"; zsh_local; exit 0; fi
 
 for m in $MODULES; do
     case "$m" in

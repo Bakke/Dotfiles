@@ -32,18 +32,25 @@ not mounted the run is a no-op.
   per-project memory, file history for /rewind, prompt history, the
   identity-leak block list and personal rules.
 - `zsh`: `~/.zsh_history`, which needs `EXTENDED_HISTORY` (set in `system/env`).
-  The result is the union of all hosts ordered by timestamp, minus entries any
-  host has deleted since the previous run, capped to the newest `SAVEHIST`
-  entries (read from `system/env`, override with `FILEN_SYNC_ZSH_KEEP`). Deleting
-  a line from the file on one machine removes it everywhere on the next sync;
-  zsh trimming the file counts as deleting. The last-seen copy of each file
-  lives in `~/.local/state/filen-sync/zsh/`. Running shells see entries newer
-  than their own through `SHARE_HISTORY`; older merged entries show up in new
-  shells. Entries written before `EXTENDED_HISTORY` was on have no timestamp
-  and sort first, so they are the first to age out.
+  One entry per command: the newest use on any host wins, capped to the newest
+  `SAVEHIST` entries (read from `system/env`, override with
+  `FILEN_SYNC_ZSH_KEEP`). A missing entry is never taken as deleted, so a
+  damaged or emptied file is refilled from Filen, and a line removed from the
+  file by hand comes back. Delete with `histdel` instead:
 
-Files: `scripts/filen-sync`, `config/systemd/user/filen-sync.{service,timer}`,
+```
+histdel                                     # pick in fzf: Tab marks, Enter deletes
+histdel --edit                              # remove lines from a copy in $EDITOR
+```
+
+  Deletions apply on every machine at its next sync. Only a hash of the command
+  is kept (`~/.local/state/filen-sync/zsh/deleted`). Other running shells keep a
+  deleted entry in memory until they exit, but do not write it back. To retire a
+  machine, delete its folder under `~/Filen/sync/zsh/hosts/`.
+
+Files: `scripts/filen-sync`, `scripts/zsh-history`, `config/systemd/user/filen-sync.{service,timer}`,
 `install/common/filen-sync.sh` (installer, also offered by `install/arch.sh`).
+Tests: `tests/filen-sync.sh`, `tests/zsh-history.py`.
 
 ```
 # Set up on a machine (idempotent; host ids must differ between machines,
@@ -59,7 +66,7 @@ The installer symlinks the script and units, enables a 2 min timer, and adds
 (backup in `settings.json.pre-filen-sync.bak`). Config overrides go in
 `~/.config/filen-sync.conf` (`FILEN_SYNC_HOST_ID`, `FILEN_SYNC_MODULES`,
 `FILEN_SYNC_MOUNT`, ...). Requires the same username and project paths on both
-machines, a systemd user instance, rsync and jq.
+machines, a systemd user instance, rsync, jq and python.
 
 DBeaver preferences (including keybindings) are copied by hand, never by the
 timer: `push:dbeaver` sends this machine's preference files to

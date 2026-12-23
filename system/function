@@ -137,3 +137,13 @@ function rebase_branches() {
     echo "\n==========================================\n"
     echo "🚀 ${GREEN}Completed! Returned to ${INITIAL_BRANCH}.${NC}\n"
 }
+
+# Delete history entries on every machine: pick in fzf, or `histdel --edit` for $EDITOR
+histdel() {
+    ~/.dotfiles/scripts/zsh-history delete "$@" || return
+    # reload this shell's history from the file
+    local size=$HISTSIZE
+    HISTSIZE=0
+    HISTSIZE=$size
+    fc -R
+}
