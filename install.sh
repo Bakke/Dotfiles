@@ -47,6 +47,9 @@ elif [[ $LINUX_DISTRO == "kali" ]]; then
     . "$HOME/.dotfiles/install/kali.sh"
 fi
 
+# After the distro step, which installs jq
+"$HOME/.dotfiles/install/common/claude-statusline.sh"
+
 # Change shell to ZSH
 [ "$(basename "$SHELL")" != zsh ] && chsh -s "$(command -v zsh)"
 

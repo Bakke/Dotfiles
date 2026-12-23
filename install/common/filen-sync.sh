@@ -10,11 +10,12 @@
 # mounted at install time; syncing is a no-op until it is.
 set -euo pipefail
 
+. "$HOME/.dotfiles/install/common/claude-settings.sh"
+
 DOTFILES="$HOME/.dotfiles"
 BIN="$HOME/.local/bin"
 UNITS="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/filen-sync.conf"
-SETTINGS="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
 KICK='systemctl --user start --no-block filen-sync.service'
 
 hooks=1 host_arg=""
@@ -46,22 +47,13 @@ systemctl --user enable --now filen-sync.timer
 
 # Claude Code hooks: kick the sync service after every turn and when a session ends
 if [ "$hooks" = 1 ]; then
-    mkdir -p "$(dirname "$SETTINGS")"
-    [ -s "$SETTINGS" ] || echo '{}' > "$SETTINGS"
-    merged=$(jq --arg kick "$KICK" '
+    merge_claude_settings filen-sync hooks --arg kick "$KICK" '
         .hooks //= {}
         | reduce ("Stop", "SessionEnd") as $ev (.;
             .hooks[$ev] //= []
             | if any(.hooks[$ev][].hooks[]?; .command == $kick) then .
               else .hooks[$ev] += [{"hooks": [{"type": "command", "command": $kick, "timeout": 10}]}] end)
-    ' "$SETTINGS")
-    if [ "$merged" != "$(cat "$SETTINGS")" ]; then
-        cp "$SETTINGS" "$SETTINGS.pre-filen-sync.bak"
-        printf '%s\n' "$merged" > "$SETTINGS.tmp" && mv -f "$SETTINGS.tmp" "$SETTINGS"
-        echo "hooks added to $SETTINGS (backup: $SETTINGS.pre-filen-sync.bak)"
-    else
-        echo "hooks already present in $SETTINGS"
-    fi
+    '
 fi
 
 echo "filen-sync installed as host '$host_id'; running first sync"
