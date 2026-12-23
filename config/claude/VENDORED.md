@@ -19,3 +19,4 @@ one skill folder again by hand and bump its commit here. Licenses are in `licens
 | wait-what | https://github.com/mattpocock/skills/tree/main/skills/productivity/wait-what | 4ae2317 |
 | writing-for-agents | https://github.com/mattpocock/skills/tree/main/skills/productivity/writing-for-agents | 4ae2317 |
 | claude-handoff | https://github.com/mattpocock/skills/tree/main/skills/in-progress/claude-handoff | 4ae2317 |
+| simple-english | https://github.com/AminBlg/SimpleEnglish/tree/main/skills/simple-english | 01c43f6 |

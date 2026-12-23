@@ -122,6 +122,9 @@ Comments state what the reader needs to know at that line, then stop.
 
 - Use the `pdf` and `xlsx` skills for those formats. Run Python libraries with
   `uv run --with <pkg>`; never `pip install`.
+- `simple-english` applies only to the text I name in that request. Ignore its "The Reply"
+  section: the rest of that reply and all later replies follow this file, unless I ask
+  for the skill again.
 - PDF: read with `Read` (visual) or `pdftotext -layout`; OCR with `tesseract -l nor+eng`;
   write with `pandoc --pdf-engine=typst` or `typst`.
 - DOCX: read and write with `pandoc` (`--reference-doc` for styling), not `docx-js`.

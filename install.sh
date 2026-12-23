@@ -49,6 +49,7 @@ fi
 
 # After the distro step, which installs jq
 "$HOME/.dotfiles/install/common/claude-statusline.sh"
+"$HOME/.dotfiles/install/common/claude-skill-overrides.sh"
 
 # Change shell to ZSH
 [ "$(basename "$SHELL")" != zsh ] && chsh -s "$(command -v zsh)"
