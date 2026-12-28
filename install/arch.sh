@@ -73,6 +73,12 @@ sudo systemctl enable docker.service
 sudo systemctl enable containerd.service
 sudo systemctl enable bluetooth.service
 
+# Blocks incoming by default. Not `ufw enable`: it turns itself off again if the firewall
+# cannot start, as after a kernel upgrade in this run
+sudo sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf
+sudo systemctl enable ufw.service
+sudo systemctl start ufw.service || echo "ufw could not start now, reboot to turn it on" >&2
+
 if [ "$FULL_INSTALL" = "y" ]; then
     sudo install -Dm644 "$HOME/.dotfiles/config/keyd/k4.conf" /etc/keyd/k4.conf
     sudo systemctl enable keyd.service
