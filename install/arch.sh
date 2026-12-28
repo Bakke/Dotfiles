@@ -73,6 +73,8 @@ sudo systemctl enable docker.service
 sudo systemctl enable containerd.service
 sudo systemctl enable bluetooth.service
 
+sudo install -Dm644 "$HOME/.dotfiles/config/sysctl/99-vm-zram-parameters.conf" /etc/sysctl.d/99-vm-zram-parameters.conf
+
 # Blocks incoming by default. Not `ufw enable`: it turns itself off again if the firewall
 # cannot start, as after a kernel upgrade in this run
 sudo sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf
