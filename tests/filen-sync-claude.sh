@@ -305,12 +305,19 @@ new_pair_for_pull() {       # with a copy of the script that waits 4 s instead o
     mkdir -p "$d/copy/scripts" "$d/copy/config" "$d/bin"
     cp -r "$repo/config/filen-sync" "$d/copy/config/"
     sed 's/^CLAUDE_WAIT=60/CLAUDE_WAIT=4/' "$repo/scripts/filen-sync" > "$d/copy/scripts/filen-sync"
+    service_failed no
+}
+
+# in place of asking systemd about the real service
+service_failed() {
+    printf '#!/bin/bash\n[[ "$*" == *is-failed* ]] && [ %s = yes ]\n' "$1" > "$d/bin/systemctl"
+    chmod +x "$d/bin/systemctl"
 }
 
 pull() {        # pull <host>: sets $out to its messages and $took to the seconds it needed
     local start=$SECONDS
     # in place of the systemd service: one sync of this host
-    FILEN_SYNC_START="${sync_start:-bash $repo/tests/filen-sync-claude.sh --sync $1 $d}" \
+    PATH="$d/bin:$PATH" FILEN_SYNC_START="${sync_start:-bash $repo/tests/filen-sync-claude.sh --sync $1 $d}" \
         as_host "$1" bash "$d/copy/scripts/filen-sync" pull > "$d/pull.out" 2>&1
     took=$((SECONDS - start))
     out=$(cat "$d/pull.out")
@@ -377,6 +384,25 @@ case_pull_sync_fails() {
     expect_text "$out" "the sync failed" "a failing service"
     [ "$(wc -l < "$d/runs")" = 1 ] || fail "a failing sync was started again"
     expect_took 0 1
+}
+
+case_pull_last_run_failed() {
+    new_pair_for_pull
+    type_in b 1
+    sync b
+    service_failed yes
+    pull b
+    expect_text "$out" "the last sync failed" "a failure with nothing new to fetch"
+    expect_took 0 1
+
+    type_in a 2
+    sync a
+    pull b
+    expect_text "$out" done "it should still fetch what is new"
+
+    service_failed no
+    pull b
+    expect_no_text "$out" failed "the service works again"
 }
 
 case_zsh_fails() {

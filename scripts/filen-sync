@@ -161,7 +161,13 @@ claude_pull() {
         fi
         new=${news%% |*} new=${new#ok} new=${new# }
         if [ -z "$new" ]; then
-            if [ -n "$hosts" ]; then say "done"; elif [ -n "${news#*| }" ]; then say "last synced by ${news#*| }"; fi
+            if [ -n "$hosts" ]; then
+                say "done"
+            elif systemctl --user is-failed -q filen-sync.service; then
+                say "the last sync failed. See: journalctl --user -u filen-sync -n 50"
+            elif [ -n "${news#*| }" ]; then
+                say "last synced by ${news#*| }"
+            fi
             return
         fi
         if [ "$rc" -ne 0 ] && [ "$rc" -ne 124 ]; then   # 124: the wait is over, the sync goes on

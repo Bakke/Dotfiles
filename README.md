@@ -49,7 +49,7 @@ Filen mount, in `~/Filen/sync/`. If `~/Filen` is not mounted nothing is synced.
   `claude` (a function in `system/function`) first fetches what the other machines
   synced, so `/resume`, `claude --resume` and `claude -c` see it. It starts at once
   when there is nothing new, waits at most 60 s, once, when there is (Ctrl-C skips),
-  and prints the problem above or that Filen is not running.
+  and prints the problem above, that the last sync failed or that Filen is not running.
 
   Leave a session with `/exit` before you continue it on another machine. A
   window left open keeps its old conversation, and typing in it splits the session.
