@@ -67,6 +67,7 @@ apps=(
     otf-font-awesome
     papirus-icon-theme
     nvm
+    libatomic # Needed by the Node binaries nvm downloads, from Node 26
     yarn
     bc # vmrss dependency
 
