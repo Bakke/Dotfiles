@@ -2,7 +2,11 @@
 
 . "$HOME/.dotfiles/install/common/nvm-init.sh"
 
-[ "$(nvm version 'lts/*')" != N/A ] || nvm install --lts node
+# .zshrc only finds a numeric default alias, not nvm's own lts/*
+if ! grep -qsE '^v?[0-9]' "$NVM_DIR/alias/default"; then
+    nvm install 26
+    nvm alias default 26
+fi
 command -v yarn > /dev/null || npm install --global yarn
 
 yarn config set prefix ~/.yarn
