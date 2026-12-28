@@ -20,7 +20,7 @@ then
             ;;
 
         "$log_out")
-            [[ -n $HYPRLAND_INSTANCE_SIGNATURE ]] && hyprctl dispatch exit || swaymsg exit
+            [[ -n $HYPRLAND_INSTANCE_SIGNATURE ]] && hyprctl dispatch 'hl.dsp.exit()' || swaymsg exit
             exit 0
             ;;
 
