@@ -76,6 +76,7 @@ sudo systemctl enable power-profiles-daemon.service
 sudo systemctl enable paccache.timer
 
 sudo install -Dm644 "$HOME/.dotfiles/config/sysctl/99-vm-zram-parameters.conf" /etc/sysctl.d/99-vm-zram-parameters.conf
+sudo install -Dm644 "$HOME/.dotfiles/config/NetworkManager/mac.conf" /etc/NetworkManager/conf.d/mac.conf
 
 # Blocks incoming by default. Not `ufw enable`: it turns itself off again if the firewall
 # cannot start, as after a kernel upgrade in this run
