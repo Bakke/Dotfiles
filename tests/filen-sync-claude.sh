@@ -379,6 +379,23 @@ case_pull_sync_fails() {
     expect_took 0 1
 }
 
+case_zsh_fails() {
+    new_pair_for_pull
+    type_in a 1
+    sync a
+    echo ': 1700000000:0;ls' > "$d/b/.zsh_history"
+    printf '#!/bin/bash\nexit 127\n' > "$d/bin/rsync"
+    printf '#!/bin/bash\n"%s/scripts/filen-sync" zsh claude >> "%s/b.log" 2>&1\nrc=$?\necho $rc > "%s/rc"\nexit $rc\n' \
+        "$repo" "$d" "$d" > "$d/bin/start"
+    chmod +x "$d/bin/rsync" "$d/bin/start"
+    FILEN_SYNC_ZSH_HISTFILE="$d/b/.zsh_history" PATH="$d/bin:$PATH" sync_start="$d/bin/start" pull b
+    expect_same 1 "the claude module should run after zsh failed"
+    expect_in_file "zsh: failed with exit code 127" "$d/b.log" "the failure should be logged"
+    [ "$(cat "$d/rc")" = 1 ] || fail "the run should count as failed"
+    expect_text "$out" done "the sessions arrived"
+    expect_no_text "$out" "the sync failed" "the sessions arrived"
+}
+
 case_pull_hanging() {
     new_pair_for_pull
     type_in a 1

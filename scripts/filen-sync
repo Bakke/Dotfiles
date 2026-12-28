@@ -145,7 +145,7 @@ claude_news() {
 # Called by the claude function in system/function. Messages go to stderr. Nothing here may keep
 # Claude Code from starting, so a read that hangs on the mount is left behind after 2 s.
 claude_pull() {
-    local st="$CLAUDE_STATE" news new hosts="" left rc end=$((SECONDS + CLAUDE_WAIT))
+    local st="$CLAUDE_STATE" news new hosts="" left rc=0 end=$((SECONDS + CLAUDE_WAIT))
     say() { echo "filen-sync: $*" >&2; }
     trap 'echo >&2; exit 0' INT
     if ! awk -v m="$FILEN_MOUNT" '$2 == m { found = 1 } END { exit !found }' /proc/mounts; then
@@ -164,6 +164,9 @@ claude_pull() {
             if [ -n "$hosts" ]; then say "done"; elif [ -n "${news#*| }" ]; then say "last synced by ${news#*| }"; fi
             return
         fi
+        if [ "$rc" -ne 0 ] && [ "$rc" -ne 124 ]; then   # 124: the wait is over, the sync goes on
+            say "the sync failed; sessions from $hosts may be missing. See: journalctl --user -u filen-sync -n 50"; return
+        fi
         if [ -z "$hosts" ]; then
             hosts=$(sed 's/:[0-9]*//g' <<< "$new")
             # waited in vain for exactly this before: do not make every start slow
@@ -174,9 +177,6 @@ claude_pull() {
         if [ "$left" -le 0 ]; then printf '%s\n' "$new" > "$st/waited"; break; fi
         rc=0
         timeout --foreground "$left" $SYNC_START || rc=$?
-        if [ "$rc" -ne 0 ] && [ "$rc" -ne 124 ]; then   # 124: the wait is over, the sync goes on
-            say "the sync failed; sessions from $hosts may be missing. See: journalctl --user -u filen-sync -n 50"; return
-        fi
         sleep 0.5
     done
     say "$hosts has not finished uploading; continuing a session from there now can lose its last turns"
@@ -367,11 +367,19 @@ if [ "$FORCE$RESYNC" != 00 ] && ! mountpoint -q "$FILEN_MOUNT"; then die "$FILEN
 if ! mountpoint -q "$FILEN_MOUNT"; then log "$FILEN_MOUNT not mounted, nothing to sync"; zsh_local; exit 0; fi
 if ! timeout 20 ls "$FILEN_MOUNT" >/dev/null 2>&1; then log "$FILEN_MOUNT mounted but not responding, skipping"; zsh_local; exit 0; fi
 
+failed=0
 for m in $MODULES; do
     case "$m" in
-        claude|zsh) "sync_$m" ;;
+        claude|zsh)
+            # A failing module must not stop the next. Not `|| ...`: that turns set -e off inside it
+            set +e
+            (set -e; "sync_$m")
+            rc=$?
+            set -e
+            if [ "$rc" -ne 0 ]; then log "$m: failed with exit code $rc"; failed=1; fi ;;
         *) log "unknown module '$m', skipping" ;;
     esac
 done
 if [ "$FORCE$RESYNC" != 00 ] && [ -f "$CLAUDE_STATE/problem" ]; then exit 1; fi
+if [ "$failed" = 1 ]; then exit 1; fi
 log "done"
