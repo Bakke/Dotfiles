@@ -79,6 +79,9 @@ apps=(
     # Sound and media
     pipewire
     pipewire-pulse
+    pipewire-alsa
+    pipewire-jack
+    sof-firmware # Sound on recent Intel laptops
     wireplumber
     pavucontrol # PulseAudio volume control
     playerctl
@@ -90,6 +93,8 @@ apps=(
     gopls
     rust-analyzer
 
+    pacman-contrib # paccache, pacdiff
+    network-manager-applet # nm-applet
     fwupd # Firmware update daemon
     hyprpolkitagent # Polkit agent for Hyprland
     exfatprogs # exFAT support
@@ -114,6 +119,7 @@ waylandApps=(
 )
 
 hyprApps=(
+    xdg-desktop-portal-hyprland # Screen sharing
     hyprlock
     hypridle
     hyprpaper
