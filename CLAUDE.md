@@ -4,3 +4,4 @@
   overrides the global Git workflow, unless a change is risky enough for a branch; then
   ask.
 - `install.sh` links configs into place; new configs get a `link` line there.
+- `docs/` is never committed here; plans stay local.
