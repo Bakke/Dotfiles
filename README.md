@@ -171,3 +171,161 @@ The installer creates `~/.claude/private` (mode 700) and adds the hook and a
 `Read` deny rule for that folder to
 `~/.claude/settings.json` (backup in `settings.json.pre-identity-leak-hook.bak`).
 Changes apply to new sessions.
+
+## Encrypted Arch laptop (LUKS, Btrfs, Secure Boot)
+For an archinstall setup with LUKS2, Btrfs, systemd-boot and unified kernel images (UKI).
+`install.sh` sets up the firewall, private Docker ports, power profiles, zram tuning, cache
+cleanup, a MAC address per Wi-Fi network and, on Btrfs, Snapper. The steps below are done by
+hand, because a mistake can lock you out. Keep the Arch install USB at hand.
+
+### 1. Back up the LUKS header
+A damaged header makes the disk unreadable, even with the passphrase. Keep a copy in 1Password, and
+make sure you can open 1Password without this laptop. `lsblk -f` shows the `crypto_LUKS` partition.
+The file is only kept in memory (`$XDG_RUNTIME_DIR`), never on the disk:
+```
+sudo cryptsetup luksHeaderBackup /dev/<luks-partition> --header-backup-file $XDG_RUNTIME_DIR/luks-header.img
+sudo chown $USER $XDG_RUNTIME_DIR/luks-header.img
+op document create $XDG_RUNTIME_DIR/luks-header.img --title "LUKS header <laptop> <date>"
+```
+Download it again and check that the passphrase opens the downloaded copy:
+```
+op document get "LUKS header <laptop> <date>" --out-file $XDG_RUNTIME_DIR/luks-check.img
+cmp $XDG_RUNTIME_DIR/luks-header.img $XDG_RUNTIME_DIR/luks-check.img
+sudo cryptsetup open --test-passphrase --header $XDG_RUNTIME_DIR/luks-check.img /dev/<luks-partition>
+```
+No output from `cmp` and no error after the passphrase means the copy is good. Only then:
+```
+rm -f $XDG_RUNTIME_DIR/luks-header.img $XDG_RUNTIME_DIR/luks-check.img
+```
+The copy keeps accepting the passphrase it was made with. After changing the passphrase, save a new
+copy and delete the old one, also from Recently Deleted.
+
+Only if the header is damaged: download the file on another device and copy it to a second USB stick.
+Start the install USB (Secure Boot off), run `loadkeys no`, mount the stick and test the copy:
+```
+cryptsetup open --test-passphrase --header <usb>/luks-header.img /dev/<luks-partition>
+```
+Only if that works, restore it. This replaces all current passphrases:
+```
+cryptsetup luksHeaderRestore /dev/<luks-partition> --header-backup-file <usb>/luks-header.img
+```
+
+### 2. Secure Boot
+Only when the laptop starts normally and step 1 is done. Menu names are HP's and can differ.
+On a ThinkPad, update the BIOS first, skip the Sure Start setting and use "Reset to Setup Mode". Never
+leave out `-m` in step 3: ThinkPads have been bricked without Microsoft's keys. If sbctl says the
+system is not booted with UEFI, stop and choose "Restore Factory Keys".
+
+1. Install sbctl with `sudo pacman -Syu --needed sbctl`, restart and check that everything works.
+2. In the BIOS (F10 on HP):
+   - Save a new administrator password in the password manager, then set it. Without one, anyone can
+     turn Secure Boot off; a lost one is hard or impossible to reset.
+   - Turn off "Sure Start Secure Boot Keys Protection" and Secure Boot, save, and enter the BIOS again.
+   - Clear the Secure Boot keys and save. Type the code if one is shown at restart. Start Arch.
+3. Run `sudo sbctl status` and stop unless it says Setup Mode: Enabled. Then create and enroll keys.
+   `-m` keeps Microsoft's keys and `-f` the manufacturer's, which firmware and BIOS updates may need:
+   ```
+   sudo sbctl create-keys
+   sudo sbctl enroll-keys -m -f
+   ```
+   If it says "File is immutable", run `sudo chattr -i` on the files it names and repeat.
+4. Sign the boot loader, the UKI and the firmware updater. `-s` makes later updates sign them again:
+   ```
+   sudo sbctl sign -s /boot/EFI/BOOT/BOOTX64.EFI
+   sudo sbctl sign -s /boot/EFI/systemd/systemd-bootx64.efi
+   sudo sbctl sign -s /boot/EFI/Linux/arch-linux.efi
+   sudo sbctl sign -s -o /usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed /usr/lib/systemd/boot/efi/systemd-bootx64.efi
+   sudo sbctl sign -s -o /usr/lib/fwupd/efi/fwupdx64.efi.signed /usr/lib/fwupd/efi/fwupdx64.efi
+   sudo systemctl enable systemd-boot-update.service
+   ```
+   **Never sign `/boot/vmlinuz-linux`**, although `sbctl verify` lists it as unsigned. A signed bare
+   kernel starts with a changed initramfs or command line, which is what the UKI prevents.
+
+   In `/etc/fwupd/fwupd.conf`, set `DisableShimForSecureBoot=true` under `[uefi_capsule]`.
+5. Check before turning Secure Boot on:
+   ```
+   sudo sbctl list-files
+   sudo sbctl verify
+   sudo sbctl status
+   ```
+   `list-files` must show all five files above, `verify` may report only `vmlinuz-linux` as unsigned,
+   and `status` must say Setup Mode: Disabled. Leave files under `EFI/HP` alone.
+6. In the BIOS, turn on Secure Boot and the keys protection again. Then `sudo sbctl status` in Arch
+   says that Secure Boot is enabled.
+
+If it does not start, turn Secure Boot off in the BIOS, start Arch and repeat the checks. The Arch
+install USB also starts only with Secure Boot off.
+
+### 3. Undo a package update
+One bad package: install the older version from the cache (three versions are kept). Repo packages
+only. Downgrade packages that belong together in one command:
+```
+ls /var/cache/pacman/pkg/<package>-*
+sudo pacman -U <file from the list>
+```
+
+A whole update: Snapper keeps about the last 10 pacman transactions, each as a pair of snapshots.
+`status` shows what would be put back:
+```
+sudo snapper -c root list
+sudo snapper -c root status <pre>..<post>
+sudo snapper -c root undochange <pre>..<post>
+```
+Then, always before restarting, rebuild the kernel image on the boot partition, which is not in the
+snapshots, to match the undone system:
+```
+sudo pacman -U "/var/cache/pacman/pkg/linux-$(pacman -Q linux | cut -d' ' -f2)-x86_64.pkg.tar.zst"
+```
+- If that file is missing, do not restart: give `pacman -U` the same file name from
+  `https://archive.archlinux.org/packages/l/linux/`. Do not use `pacman -S linux`, it installs the
+  newest kernel. Install nothing else until the next full `pacman -Syu`.
+- Undo the newest pair first, then the next older one, until the bad update is undone. Skip pairs made
+  by the `pacman -U` line, and run that line once, at the end. Later edits to the same files are lost.
+- An interrupted update has only a pre snapshot. Only if it is the last one in the list, use
+  `<pre>..0`. This also undoes every other change to the system since then. Then, with no pacman
+  running, `sudo rm -f /var/lib/pacman/db.lck`.
+- Never use a range that includes the Secure Boot setup or the Docker move below.
+- `/home`, logs and Docker's data are not in the snapshots. Snapshots are not backups.
+
+If the laptop no longer starts, start the install USB (Secure Boot off). `loadkeys` sets the keyboard
+layout for the passphrase:
+```
+loadkeys no
+cryptsetup open /dev/<luks-partition> root
+mount -o subvol=@ /dev/mapper/root /mnt
+mount -o subvol=@pkg /dev/mapper/root /mnt/var/cache/pacman/pkg
+mount /dev/<boot-partition> /mnt/boot
+arch-chroot /mnt
+snapper --no-dbus -c root list
+snapper --no-dbus -c root undochange <pre>..<post>
+```
+Then run the `pacman -U` line without `sudo`. If the laptop was hibernated, also run
+`mkswap /swap/swapfile`, or it resumes the old session on a changed disk and can corrupt it.
+Finish with `exit`, `umount -R /mnt` and a restart.
+
+If Docker was installed before Snapper, `install.sh` says that `/var/lib/docker` or
+`/var/lib/containerd` is not a subvolume. Move them while Docker is stopped. Stop if a `.old`
+directory already exists, or at the first error:
+```
+sudo systemctl stop docker.socket docker containerd
+for d in docker containerd; do
+  sudo mv -T /var/lib/$d /var/lib/$d.old &&
+  sudo btrfs subvolume create /var/lib/$d &&
+  sudo chmod --reference=/var/lib/$d.old /var/lib/$d &&
+  sudo cp -a --reflink=always /var/lib/$d.old/. /var/lib/$d/ || break
+done
+```
+Only if there was no error, run `sudo systemctl start containerd docker.socket docker`.
+Delete the `.old` copies when the containers and their data work.
+
+### 4. Hibernation (optional)
+Sleep keeps the disk key in memory; hibernation does not. It needs a swap file as large as the RAM:
+```
+sudo btrfs subvolume create /swap
+sudo btrfs filesystem mkswapfile --size <RAM>g /swap/swapfile
+echo '/swap/swapfile none swap defaults,pri=0 0 0' | sudo tee -a /etc/fstab
+sudo swapon -a
+```
+Add `resume` after `encrypt` in `HOOKS` in `/etc/mkinitcpio.conf`, run `sudo mkinitcpio -P`, restart
+and try `systemctl hibernate`. After a kernel update, restart before hibernating.
+Before changing anything on a hibernated laptop from the install USB, read the `mkswap` step in section 3.
