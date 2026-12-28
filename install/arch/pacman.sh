@@ -56,6 +56,7 @@ apps=(
     papers # PDF viewer, see config/mimeapps.list
     nwg-look # GTK theme and icons manager
     rclone
+    rsync
     fuse3 # For Filen mounting
     docker
     docker-compose
