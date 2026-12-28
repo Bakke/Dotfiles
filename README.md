@@ -97,8 +97,7 @@ timer: `push:dbeaver` sends this machine's preference files to
 closed. A pull keeps preference files only this machine has and first copies
 the local ones to `~/.local/state/filen-sync/dbeaver/prev/<timestamp>/`. Push
 refuses while another machine's push has not been pulled here. Saved passwords
-are never synced. Both machines need the same dotfiles revision. Details in
-[docs/dbeaver-filen-sync.md](docs/dbeaver-filen-sync.md).
+are never synced. Both machines need the same dotfiles revision.
 
 ```
 filen-sync push:dbeaver [--force]           # --force overwrites an unpulled push
