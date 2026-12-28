@@ -68,6 +68,7 @@ fi
 
 sudo usermod -aG docker $USER
 
+sudo install -Dm644 "$HOME/.dotfiles/config/docker/daemon.json" /etc/docker/daemon.json
 sudo systemctl enable docker.service
 sudo systemctl enable containerd.service
 sudo systemctl enable bluetooth.service
