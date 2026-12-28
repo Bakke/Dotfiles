@@ -96,6 +96,7 @@ apps=(
     pacman-contrib # paccache, pacdiff
     network-manager-applet # nm-applet
     ufw # Firewall
+    power-profiles-daemon # powerprofilesctl, conflicts with tlp
     fwupd # Firmware update daemon
     hyprpolkitagent # Polkit agent for Hyprland
     exfatprogs # exFAT support
