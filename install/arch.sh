@@ -73,6 +73,7 @@ sudo systemctl enable docker.service
 sudo systemctl enable containerd.service
 sudo systemctl enable bluetooth.service
 sudo systemctl enable power-profiles-daemon.service
+sudo systemctl enable paccache.timer
 
 sudo install -Dm644 "$HOME/.dotfiles/config/sysctl/99-vm-zram-parameters.conf" /etc/sysctl.d/99-vm-zram-parameters.conf
 

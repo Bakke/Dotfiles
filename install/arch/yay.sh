@@ -41,7 +41,7 @@ pentestApps=(
     sqlmap
 )
 
-yay --save --answerdiff None --answerclean None --removemake
+yay -Y --save --answerdiff None --answerclean None --removemake --cleanafter
 yay -S --needed --noconfirm "${apps[@]}"
 
 if [ "$FULL_INSTALL" = "y" ]; then
