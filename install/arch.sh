@@ -73,7 +73,7 @@ sudo systemctl enable containerd.service
 sudo systemctl enable bluetooth.service
 
 if [ "$FULL_INSTALL" = "y" ]; then
-    sudo ln -sfn "$HOME/.dotfiles/config/keyd/k4.conf" /etc/keyd/k4.conf
+    sudo install -Dm644 "$HOME/.dotfiles/config/keyd/k4.conf" /etc/keyd/k4.conf
     sudo systemctl enable keyd.service
     "$HOME/.dotfiles/install/common/atlassian-mcp.sh"
 fi
