@@ -1,5 +1,7 @@
 [Unit]
 Description=Sync Claude Code sessions and zsh history through the Filen mount
+# `filen-sync pull` may start this many times in a row while another machine uploads
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot

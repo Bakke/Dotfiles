@@ -145,7 +145,7 @@ claude_news() {
 # Called by the claude function in system/function. Messages go to stderr. Nothing here may keep
 # Claude Code from starting, so a read that hangs on the mount is left behind after 2 s.
 claude_pull() {
-    local st="$CLAUDE_STATE" news new hosts="" left end=$((SECONDS + CLAUDE_WAIT))
+    local st="$CLAUDE_STATE" news new hosts="" left rc end=$((SECONDS + CLAUDE_WAIT))
     say() { echo "filen-sync: $*" >&2; }
     trap 'echo >&2; exit 0' INT
     if ! awk -v m="$FILEN_MOUNT" '$2 == m { found = 1 } END { exit !found }' /proc/mounts; then
@@ -172,7 +172,11 @@ claude_pull() {
         fi
         left=$((end - SECONDS))
         if [ "$left" -le 0 ]; then printf '%s\n' "$new" > "$st/waited"; break; fi
-        timeout --foreground "$left" $SYNC_START || true
+        rc=0
+        timeout --foreground "$left" $SYNC_START || rc=$?
+        if [ "$rc" -ne 0 ] && [ "$rc" -ne 124 ]; then   # 124: the wait is over, the sync goes on
+            say "the sync failed; sessions from $hosts may be missing. See: journalctl --user -u filen-sync -n 50"; return
+        fi
         sleep 0.5
     done
     say "$hosts has not finished uploading; continuing a session from there now can lose its last turns"

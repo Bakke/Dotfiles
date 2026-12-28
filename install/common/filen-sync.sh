@@ -6,7 +6,7 @@
 #
 # host-id must differ between machines (default: hostname + part of machine-id).
 # --no-hooks skips editing ~/.claude/settings.json; the timer alone still syncs.
-# Requires: systemd user instance, rsync, rclone, jq, python. Filen does not need to be
+# Requires: systemd user instance, rsync, rclone, jq, gawk, python. Filen does not need to be
 # mounted at install time; syncing is a no-op until it is.
 set -euo pipefail
 
@@ -29,6 +29,15 @@ done
 if ! command -v systemctl >/dev/null || ! systemctl --user show-environment >/dev/null 2>&1; then
     echo "filen-sync: no systemd user instance, skipping" >&2
     exit 0
+fi
+
+missing=()
+for c in rsync rclone jq gawk python3; do
+    command -v "$c" >/dev/null || missing+=("$c")
+done
+if [ "${#missing[@]}" -gt 0 ]; then
+    echo "filen-sync: not installed, missing: ${missing[*]}" >&2
+    exit 1
 fi
 
 # Script and units, symlinked from the dotfiles

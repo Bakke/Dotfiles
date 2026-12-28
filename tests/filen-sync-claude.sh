@@ -310,7 +310,7 @@ new_pair_for_pull() {       # with a copy of the script that waits 4 s instead o
 pull() {        # pull <host>: sets $out to its messages and $took to the seconds it needed
     local start=$SECONDS
     # in place of the systemd service: one sync of this host
-    FILEN_SYNC_START="bash $repo/tests/filen-sync-claude.sh --sync $1 $d" \
+    FILEN_SYNC_START="${sync_start:-bash $repo/tests/filen-sync-claude.sh --sync $1 $d}" \
         as_host "$1" bash "$d/copy/scripts/filen-sync" pull > "$d/pull.out" 2>&1
     took=$((SECONDS - start))
     out=$(cat "$d/pull.out")
@@ -365,6 +365,18 @@ case_pull_messages() {
     echo "do something" > "$(state b)/problem"
     pull b
     expect_text "$out" "do something" "the problem should be shown"
+}
+
+case_pull_sync_fails() {
+    new_pair_for_pull
+    type_in a 1
+    sync a
+    printf '#!/bin/bash\necho run >> "%s/runs"\nexit 127\n' "$d" > "$d/bin/broken"
+    chmod +x "$d/bin/broken"
+    sync_start="$d/bin/broken" pull b
+    expect_text "$out" "the sync failed" "a failing service"
+    [ "$(wc -l < "$d/runs")" = 1 ] || fail "a failing sync was started again"
+    expect_took 0 1
 }
 
 case_pull_hanging() {
