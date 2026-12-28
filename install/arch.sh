@@ -62,6 +62,11 @@ link "$HOME/.dotfiles/config/applications/org.neovim.nvim.desktop" "$HOME/.local
 mkdir -p "$HOME/.config/pgcli"
 link "$HOME/.dotfiles/config/pgcli/config" "$HOME/.config/pgcli/config"
 
+# Before Docker first starts, so its data gets its own subvolumes
+if [ "$(findmnt -no FSTYPE /)" = btrfs ]; then
+    sudo "$HOME/.dotfiles/install/arch/snapper.sh"
+fi
+
 if ! getent group docker > /dev/null 2>&1; then
     sudo groupadd docker
 fi

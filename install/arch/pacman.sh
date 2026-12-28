@@ -189,6 +189,10 @@ if [ "$I3" = "y" ]; then
     apps+=("${i3Apps[@]}")
 fi
 
+if [ "$(findmnt -no FSTYPE /)" = btrfs ]; then
+    apps+=(snapper snap-pac)
+fi
+
 # Upgrade only when something is missing: installing against a stale database is a partial upgrade
 mapfile -t missing < <(pacman -T "${apps[@]}" || true)
 if [ ${#missing[@]} -gt 0 ]; then
