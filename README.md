@@ -212,9 +212,10 @@ cryptsetup luksHeaderRestore /dev/<luks-partition> --header-backup-file <usb>/lu
 
 ### 2. Secure Boot
 Only when the laptop starts normally and step 1 is done. Menu names are HP's and can differ.
-On a ThinkPad, update the BIOS first, skip the Sure Start setting and use "Reset to Setup Mode". Never
-leave out `-m` in step 3: ThinkPads have been bricked without Microsoft's keys. If sbctl says the
-system is not booted with UEFI, stop and choose "Restore Factory Keys".
+Update the BIOS first (`fwupdmgr update`, on AC power). On a ThinkPad, skip the Sure Start setting and
+use "Reset to Setup Mode". Never leave out `-m` in step 3: ThinkPads have been bricked without
+Microsoft's keys. If sbctl says the system is not booted with UEFI, stop and choose "Restore Factory
+Keys".
 
 1. Install sbctl with `sudo pacman -Syu --needed sbctl`, restart and check that everything works.
 2. In the BIOS (F10 on HP):
