@@ -10,13 +10,16 @@ projects
 .zsh_history
 .config/autostart
 .config/hypr.bak
+.local/share/DBeaverData/workspace6/General/Scripts
 Desktop
 Documents
 Downloads
 Music
+Obsidian
 Pictures
 Public
 Templates
 Videos
+sql
 *.sh
 *.txt
