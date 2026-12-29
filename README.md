@@ -339,3 +339,13 @@ sudo swapon -a
 Add `resume` after `encrypt` in `HOOKS` in `/etc/mkinitcpio.conf`, run `sudo mkinitcpio -P`, restart
 and try `systemctl hibernate`. After a kernel update, restart before hibernating.
 Before changing anything on a hibernated laptop from the install USB, read the `mkswap` step in section 3.
+
+### 5. Failed TPM services
+With the default `udev` and `encrypt` hooks, systemd 263 lists `systemd-tpm2-setup-early`,
+`systemd-pcrproduct` and `systemd-pcrlogin@` as failed at every startup: they need systemd in the
+initramfs ([systemd issue 45599](https://github.com/systemd/systemd/issues/45599)). If the TPM does
+not unlock the disk, mask them and restart:
+```
+sudo systemctl mask systemd-tpm2-setup-early.service systemd-pcrproduct.service 'systemd-pcrlogin@.service'
+```
+Run the same line with `unmask` before switching to the `systemd` hook, or when the issue is fixed.
