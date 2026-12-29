@@ -143,9 +143,10 @@ Check it now and then, and remove old backups by hand. Look at the list first:
 
 ```
 restic check --read-data
-restic forget --group-by host --keep-daily 7 --keep-weekly 5 --keep-monthly 12 --dry-run
+restic forget --group-by host --keep-tag pre-format --keep-daily 7 --keep-weekly 5 --keep-monthly 12 --dry-run
 ```
 
+Backups tagged `pre-format` are always kept (`restic tag --add pre-format <id>`).
 The same command with `--prune` instead of `--dry-run` deletes them. On Filen,
 deleted files stay in the trash and use space until it is emptied. Do not use
 `rclone cleanup`: it empties the trash of the whole account.
