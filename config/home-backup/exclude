@@ -5,6 +5,15 @@ __pycache__
 .terraform
 projects/*/vendor
 projects/*/storage
+# Installers and built packages, not in git
+projects/intune*/dist
+projects/intune*/apps/.tools
+projects/intune*/apps/*/lib
+projects/intune*/apps/*/tools
+projects/intune*/apps/*/*.exe
+projects/intune*/apps/*/*.msi
+projects/intune*/apps/*/*.msix
+projects/intune*/apps/*/*.zip
 # Laravel caches .env values here
 bootstrap/cache/*.php
 
@@ -33,11 +42,12 @@ id_*
 .npmrc
 auth.json
 .git-credentials
-credentials*.json
-.credentials.json
+*credentials*.json
 kubeconfig
 *.kubeconfig
 rclone.conf
+# Browser profiles with logins
+.playwright
 
 # Database dumps
 *.dump
