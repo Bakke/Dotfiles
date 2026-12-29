@@ -22,6 +22,7 @@ echo SECRET=1 > "$HOME/projects/app/.env"
 echo SECRET= > "$HOME/projects/app/.env.example"
 echo x > "$HOME/projects/app/node_modules/x.js"
 echo key > "$HOME/.ssh/id_ed25519"
+echo key > "$HOME/projects/app/id_service"
 
 if run; then fail "must fail without a config"; fi
 printf 'RESTIC_REPOSITORY=%q\nRESTIC_PASSWORD=test\n' "$d/repo" > "$HOME/.config/home-backup.conf"

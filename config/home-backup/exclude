@@ -24,9 +24,9 @@ bootstrap/cache/*.php
 *.jks
 *.kdbx
 *.ovpn
-id_rsa*
-id_ecdsa*
-id_ed25519*
+.ssh
+.gnupg
+id_*
 *netrc
 .pgpass
 .pg_service.conf
