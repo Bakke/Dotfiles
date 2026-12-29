@@ -252,6 +252,15 @@ system is not booted with UEFI, stop and choose "Restore Factory Keys".
    and `status` must say Setup Mode: Disabled. Leave files under `EFI/HP` alone.
 6. In the BIOS, turn on Secure Boot and the keys protection again. Then `sudo sbctl status` in Arch
    says that Secure Boot is enabled.
+7. Clearing the keys also emptied `dbx`, the list of blocked boot loaders. Find the device ID of
+   "UEFI dbx" in `fwupdmgr get-devices` and update only that one. Without the ID, BIOS updates are
+   offered too:
+   ```
+   fwupdmgr refresh
+   fwupdmgr update <dbx-id>
+   ```
+   Restart. `fwupdmgr get-devices <dbx-id>` must show a current version above 0. If the update is
+   refused, do not use `--force`.
 
 If it does not start, turn Secure Boot off in the BIOS, start Arch and repeat the checks. The Arch
 install USB also starts only with Secure Boot off.
