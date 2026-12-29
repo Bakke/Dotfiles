@@ -1,0 +1,22 @@
+# Paths to back up, relative to $HOME. Anything not listed is not backed up.
+projects
+.dotfiles
+.claude/projects
+.claude/file-history
+.claude/plans
+.claude/tasks
+.claude/rules
+.claude/skills
+.zsh_history
+.config/autostart
+.config/hypr.bak
+Desktop
+Documents
+Downloads
+Music
+Pictures
+Public
+Templates
+Videos
+*.sh
+*.txt

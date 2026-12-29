@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# home-backup: daily restic backup of the paths in config/home-backup/include.
+# The timer calls it every hour, so a missed or failed backup is retried soon.
+# It only adds backups; it never removes any.
+#
+# ~/.config/home-backup.conf sets restic's RESTIC_* variables on each machine.
+#
+# Usage: home-backup         back up if the last good backup is old enough
+#        home-backup now     back up now
+#        home-backup warn    called by the service when it ends: notify if it failed
+set -euo pipefail
+
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/home-backup.conf"
+LISTS="$(dirname "$(readlink -f "$0")")/../config/home-backup"
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/home-backup"
+DUE_HOURS=20
+STALE_DAYS=3
+
+mkdir -p "$STATE"
+last=$(cat "$STATE/last-success" 2>/dev/null || echo 0)
+age=$(( $(date +%s) - last ))
+last_text=never
+[ "$last" -gt 0 ] && last_text=$(date -d "@$last" '+%F %H:%M')
+
+case "${1:-}" in
+    warn)
+        [ "${SERVICE_RESULT:-}" = success ] && exit 0
+        # At most one warning per day
+        [ -n "$(find "$STATE/warned" -mmin -1200 2>/dev/null)" ] && exit 0
+        notify-send -u critical -a home-backup "Backup failed" \
+            "Last good backup: $last_text. See: journalctl --user -u home-backup"
+        touch "$STATE/warned"
+        exit 0
+        ;;
+    now) ;;
+    "")
+        [ "$age" -lt $(( DUE_HOURS * 3600 )) ] && exit 0
+        case "$(nmcli networking connectivity check 2>/dev/null)" in
+            none|limited|portal)
+                [ "$age" -lt $(( STALE_DAYS * 86400 )) ] && { echo "offline, trying again later"; exit 0; }
+                echo "offline, and the last good backup is too old: $last_text" >&2
+                exit 1
+                ;;
+        esac
+        ;;
+    *) sed -n '/^# Usage/,/^set/{/^#/p}' "$0" >&2; exit 2 ;;
+esac
+
+[ -f "$CONF" ] || { echo "missing $CONF" >&2; exit 1; }
+set -a; . "$CONF"; set +a
+
+cd "$HOME"   # the include list is relative to it
+restic unlock   # only removes locks left by a killed run
+restic backup --one-file-system --files-from "$LISTS/include" --exclude-file "$LISTS/exclude"
+date +%s > "$STATE/last-success"
+rm -f "$STATE/warned"

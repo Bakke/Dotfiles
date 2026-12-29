@@ -1,0 +1,9 @@
+[Unit]
+Description=Check every hour whether a home backup is due
+
+[Timer]
+OnStartupSec=5min
+OnUnitActiveSec=1h
+
+[Install]
+WantedBy=timers.target

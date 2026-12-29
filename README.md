@@ -104,6 +104,52 @@ filen-sync push:dbeaver [--force]           # --force overwrites an unpulled pus
 filen-sync pull:dbeaver
 ```
 
+## Home backup (restic)
+`home-backup` makes a daily encrypted backup of the paths in
+`config/home-backup/include`, minus `config/home-backup/exclude`. Anything not
+listed is not backed up. A timer checks every hour whether one is due, so sleep
+or no network only delays it. A failed run, or 3 days offline, shows a
+notification, at most once a day. It never removes old backups.
+
+Credentials are left out and must be restored by hand: SSH and GPG keys,
+database logins, `.env` files, Terraform state, and app and browser logins.
+Docker volumes are not included either.
+
+```
+# Set up on a machine: create the repository with `restic init`, set restic's
+# RESTIC_* variables in ~/.config/home-backup.conf (chmod 600), then
+home-backup now
+systemctl --user enable --now home-backup.timer
+
+journalctl --user -u home-backup -n 50      # logs
+tests/home-backup.sh                        # self-check
+```
+
+Restore, on any machine with restic, the storage login and the backup password.
+Use rclone 1.76.1 or newer with Filen: older versions can store damaged files.
+
+```
+export RESTIC_REPOSITORY=<address>
+restic snapshots
+restic ls latest | less
+restic restore latest --target ~/restored                             # everything
+restic restore latest --target ~/restored --include /projects/<name>  # one folder
+```
+
+Paths in a backup start at the home folder, so `~/projects` is `/projects`.
+Restore to a separate folder, compare, then move the files into place.
+
+Check it now and then, and remove old backups by hand. Look at the list first:
+
+```
+restic check --read-data
+restic forget --group-by host --keep-daily 7 --keep-weekly 5 --keep-monthly 12 --dry-run
+```
+
+The same command with `--prune` instead of `--dry-run` deletes them. On Filen,
+deleted files stay in the trash and use space until it is emptied. Do not use
+`rclone cleanup`: it empties the trash of the whole account.
+
 ## Atlassian MCP (Bitbucket PRs for Claude Code)
 Claude Code opens Bitbucket PRs and reads pipeline logs through the Atlassian
 Rovo MCP server (`https://mcp.atlassian.com/v2/mcp`). Merge is denied and other

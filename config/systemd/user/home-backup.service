@@ -1,0 +1,10 @@
+[Unit]
+Description=Back up the home directory with restic
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/home-backup
+ExecStopPost=%h/.local/bin/home-backup warn
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=2h

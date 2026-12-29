@@ -10,7 +10,7 @@ set -euo pipefail
 ASK_ALL=0
 [ "${1:-}" = "--ask" ] && ASK_ALL=1
 
-mkdir -p "$HOME/.config" "$HOME/.local/bin" "$HOME/.local/share/applications" "$HOME/.vim/undo-dir" "$HOME/.claude/skills"
+mkdir -p "$HOME/.config/systemd/user" "$HOME/.local/bin" "$HOME/.local/share/applications" "$HOME/.vim/undo-dir" "$HOME/.claude/skills"
 mkdir -p -m 700 "$HOME/.ssh"
 
 # Symlink into place, replacing an existing link and backing up a real file or directory
@@ -30,6 +30,9 @@ link "$HOME/.dotfiles/config/tmux/.tmux.conf" ~/.tmux.conf
 link "$HOME/.dotfiles/config/claude/CLAUDE.md" ~/.claude/CLAUDE.md
 link "$HOME/.dotfiles/config/claude/statusline-command.sh" ~/.claude/statusline-command.sh
 link "$HOME/.dotfiles/config/ssh/config" ~/.ssh/config
+link "$HOME/.dotfiles/scripts/home-backup" ~/.local/bin/home-backup
+link "$HOME/.dotfiles/config/systemd/user/home-backup.service" ~/.config/systemd/user/home-backup.service
+link "$HOME/.dotfiles/config/systemd/user/home-backup.timer" ~/.config/systemd/user/home-backup.timer
 
 # One link per skill: Claude Code does not discover nested skill folders
 for skill in "$HOME"/.dotfiles/config/claude/skills/*/; do

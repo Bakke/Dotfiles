@@ -1,0 +1,43 @@
+# Recreated by a package manager or the app
+node_modules
+.venv
+__pycache__
+.terraform
+projects/*/vendor
+projects/*/storage
+# Laravel caches .env values here
+bootstrap/cache/*.php
+
+# Credentials, restored by hand
+.env*
+*.env
+!.env.example
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.kdbx
+*.ovpn
+id_rsa*
+id_ecdsa*
+id_ed25519*
+*netrc
+.pgpass
+.pg_service.conf
+.npmrc
+auth.json
+.git-credentials
+credentials*.json
+.credentials.json
+kubeconfig
+*.kubeconfig
+rclone.conf
+
+# Database dumps
+*.dump
