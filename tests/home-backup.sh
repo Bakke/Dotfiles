@@ -23,6 +23,9 @@ echo SECRET= > "$HOME/projects/app/.env.example"
 echo x > "$HOME/projects/app/node_modules/x.js"
 echo key > "$HOME/.ssh/id_ed25519"
 echo key > "$HOME/projects/app/id_service"
+echo key > "$HOME/projects/app/storage.credentials.json"
+mkdir -p "$HOME/projects/app/.playwright/profile"
+echo login > "$HOME/projects/app/.playwright/profile/Cookies"
 
 if run; then fail "must fail without a config"; fi
 printf 'RESTIC_REPOSITORY=%q\nRESTIC_PASSWORD=test\n' "$d/repo" > "$HOME/.config/home-backup.conf"
