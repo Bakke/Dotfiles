@@ -122,6 +122,7 @@ waylandApps=(
 )
 
 hyprApps=(
+    hyprland
     xdg-desktop-portal-hyprland # Screen sharing
     hyprlock
     hypridle
