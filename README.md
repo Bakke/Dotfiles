@@ -139,9 +139,11 @@ restic restore latest --target ~/restored --include /projects/<name>  # one fold
 Paths in a backup start at the home folder, so `~/projects` is `/projects`.
 Restore to a separate folder, compare, then move the files into place.
 
-Check it now and then, and remove old backups by hand. Look at the list first:
+About once a month, check the backup and remove old ones by hand. Look at the list first. The first
+line loads the repository and password for this terminal:
 
 ```
+set -a; . ~/.config/home-backup.conf; set +a
 restic check --read-data
 restic forget --group-by host --keep-tag pre-format --keep-daily 7 --keep-weekly 5 --keep-monthly 12 --dry-run
 ```
