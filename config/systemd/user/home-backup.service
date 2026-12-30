@@ -3,7 +3,7 @@ Description=Back up the home directory with restic
 
 [Service]
 Type=oneshot
-ExecStart=%h/.local/bin/home-backup
+ExecStart=%h/.local/bin/home-backup auto
 ExecStopPost=%h/.local/bin/home-backup warn
 Nice=10
 IOSchedulingClass=idle

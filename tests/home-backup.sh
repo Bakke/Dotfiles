@@ -27,9 +27,15 @@ echo key > "$HOME/projects/app/storage.credentials.json"
 mkdir -p "$HOME/projects/app/.playwright/profile"
 echo login > "$HOME/projects/app/.playwright/profile/Cookies"
 
-if run; then fail "must fail without a config"; fi
+"$repo/scripts/home-backup" --help | grep -q "^Usage" || fail "no help page"
+if run; then fail "must fail without a command"; fi
+grep -q "^Usage" "$d/log" || fail "no help without a command"
+grep -q "^ExecStart=.*home-backup auto$" "$repo/config/systemd/user/home-backup.service" || fail "the service must use auto"
+echo "ok    shows help"
+
+if run auto; then fail "must fail without a config"; fi
 printf 'RESTIC_REPOSITORY=%q\nRESTIC_PASSWORD=test\n' "$d/repo" > "$HOME/.config/home-backup.conf"
-if run; then fail "must fail without a repository"; fi
+if run auto; then fail "must fail without a repository"; fi
 [ ! -e "$state/last-success" ] || fail "a failed run counted as good"
 echo "ok    a failed run exits with an error"
 
@@ -39,10 +45,10 @@ SERVICE_RESULT=timeout run warn
 echo "ok    a failure warns, once a day"
 
 RESTIC_REPOSITORY="$d/repo" RESTIC_PASSWORD=test restic init -q
-run || fail "backup failed: $(tail -3 "$d/log")"
+run auto || fail "backup failed: $(tail -3 "$d/log")"
 [ "$(snapshots)" = 1 ] || fail "expected one snapshot"
 [ ! -e "$state/warned" ] || fail "a good backup must reset the warning"
-run; [ "$(snapshots)" = 1 ] || fail "backed up again before it was due"
+run auto; [ "$(snapshots)" = 1 ] || fail "backed up again before it was due"
 run now; [ "$(snapshots)" = 2 ] || fail "'now' must always back up"
 echo "ok    backs up when due, and on demand"
 
@@ -52,10 +58,16 @@ got=$(cd "$d/restored" && find . -type f | sort | tr '\n' ' ')
 cmp "$HOME/projects/app/main.c" "$d/restored/projects/app/main.c"
 echo "ok    restores the files, without credentials and packages"
 
+out=$("$repo/scripts/home-backup" status 2>&1) || fail "status failed: $out"
+grep -q "^Last good backup: $(date +%F)" <<< "$out" || fail "status without the last backup"
+grep -q "2 snapshots" <<< "$out" || fail "status without the backups"
+"$repo/scripts/home-backup" restic check >> "$d/log" 2>&1 || fail "restic command failed"
+echo "ok    status and restic commands use the config"
+
 echo none > "$d/net"
 echo $(( $(date +%s) - 86400 )) > "$state/last-success"
-run || fail "offline for a day is not an error"
+run auto || fail "offline for a day is not an error"
 echo $(( $(date +%s) - 4 * 86400 )) > "$state/last-success"
-if run; then fail "offline for too long must fail"; fi
+if run auto; then fail "offline for too long must fail"; fi
 [ "$(snapshots)" = 2 ] || fail "backed up while offline"
 echo "ok    offline is only an error after some days"

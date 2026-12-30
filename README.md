@@ -121,7 +121,9 @@ Docker volumes are not included either.
 home-backup now
 systemctl --user enable --now home-backup.timer
 
-journalctl --user -u home-backup -n 50      # logs
+home-backup                                 # help
+home-backup status                          # last backup, failures and all backups
+journalctl --user -u home-backup -n 50      # logs of the automatic runs
 tests/home-backup.sh                        # self-check
 ```
 
@@ -139,16 +141,15 @@ restic restore latest --target ~/restored --include /projects/<name>  # one fold
 Paths in a backup start at the home folder, so `~/projects` is `/projects`.
 Restore to a separate folder, compare, then move the files into place.
 
-About once a month, check the backup and remove old ones by hand. Look at the list first. The first
-line loads the repository and password for this terminal:
+About once a month, check the backup and remove old ones by hand. Look at the list first.
+`home-backup restic` runs any restic command with this machine's repository and password:
 
 ```
-set -a; . ~/.config/home-backup.conf; set +a
-restic check --read-data
-restic forget --group-by host --keep-tag pre-format --keep-daily 7 --keep-weekly 5 --keep-monthly 12 --dry-run
+home-backup restic check --read-data
+home-backup restic forget --group-by host --keep-tag pre-format --keep-daily 7 --keep-weekly 5 --keep-monthly 12 --dry-run
 ```
 
-Backups tagged `pre-format` are always kept (`restic tag --add pre-format <id>`).
+Backups tagged `pre-format` are always kept (`home-backup restic tag --add pre-format <id>`).
 The same command with `--prune` instead of `--dry-run` deletes them. On Filen,
 deleted files stay in the trash and use space until it is emptied. Do not use
 `rclone cleanup`: it empties the trash of the whole account.
