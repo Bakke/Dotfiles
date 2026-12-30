@@ -35,6 +35,7 @@ CLAUDE_TREES=(projects file-history plans tasks rules private)   # as in the fil
 CLAUDE_STATE="$STATE_DIR/claude"
 CLAUDE_WAIT=60        # seconds `pull` waits at most, once per news
 CLAUDE_KEEP_DAYS=14   # local copies of what a sync replaced or deleted
+CLAUDE_CONFLICT="changed on two machines"   # start of the one problem that does not stop the sync
 
 export FILEN_SYNC_ZSH_HISTFILE="${FILEN_SYNC_ZSH_HISTFILE:-$HOME/.zsh_history}"   # zsh-history reads it too
 ZSH_HISTFILE="$FILEN_SYNC_ZSH_HISTFILE"
@@ -113,7 +114,7 @@ sync_claude() {
     find "$st/replaced" -mindepth 1 -maxdepth 1 -mtime +"$CLAUDE_KEEP_DAYS" -exec rm -r -- {} + 2>/dev/null || true
     conflicts=$(find "${trees[@]}" -name '*.conflict[0-9]*')
     if [ -n "$conflicts" ]; then
-        problem "changed on two machines, keep what you need and delete the .conflict file: $(head -1 <<< "$conflicts")"
+        problem "$CLAUDE_CONFLICT, keep what you need and delete $(wc -l <<< "$conflicts") .conflict file(s), first: $(head -1 <<< "$conflicts")"
     else
         problem
     fi
@@ -143,7 +144,7 @@ claude_news() {
 # Called by the claude function in system/function. Messages go to stderr. Nothing here may keep
 # Claude Code from starting, so a read that hangs on the mount is left behind after 2 s.
 claude_pull() {
-    local st="$CLAUDE_STATE" news new hosts="" left rc=0 end=$((SECONDS + CLAUDE_WAIT))
+    local st="$CLAUDE_STATE" news new hosts="" text told="" left rc=0 end=$((SECONDS + CLAUDE_WAIT))
     say() { echo "filen-sync: $*" >&2; }
     trap 'echo >&2; exit 0' INT
     if ! awk -v m="$FILEN_MOUNT" '$2 == m { found = 1 } END { exit !found }' /proc/mounts; then
@@ -153,7 +154,9 @@ claude_pull() {
         say "a sync has been running since $(date -r "$STATE_DIR/started" '+%a %H:%M'); if it is stuck, restart the Filen client"; return
     fi
     while :; do
-        if [ -f "$st/problem" ]; then say "$(cat "$st/problem")"; return; fi
+        text=$(cat "$st/problem" 2>/dev/null || true)
+        if [ -n "$text" ] && [ "$text" != "$told" ]; then say "$text"; told=$text; fi
+        if [ -n "$text" ] && [[ $text != "$CLAUDE_CONFLICT"* ]]; then return; fi
         if ! IFS= read -r -t 2 news < <(claude_news 2>/dev/null); then
             say "Filen does not respond; sessions from other machines may be missing"; return
         fi

@@ -44,7 +44,7 @@ Filen mount, in `~/Filen/sync/`. If `~/Filen` is not mounted nothing is synced.
   |---|---|
   | run `filen-sync --resync` | that; files deleted since the last sync may return |
   | `filen-sync --force` | more than half of the files would go: only if that is right, on each machine that asks |
-  | delete the `.conflict` file | a file changed on two machines: the newer kept its name, the other is beside it |
+  | delete `.conflict` file(s) | a file changed on two machines: the newer kept its name, the other is beside it; syncing goes on |
 
   `claude` (a function in `system/function`) first fetches what the other machines
   synced, so `/resume`, `claude --resume` and `claude -c` see it. It starts at once

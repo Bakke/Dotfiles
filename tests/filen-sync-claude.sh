@@ -374,6 +374,27 @@ case_pull_messages() {
     expect_text "$out" "do something" "the problem should be shown"
 }
 
+case_pull_with_conflict() {      # an open conflict must not turn off the wait for news
+    new_pair_for_pull
+    type_in a 1 from-a
+    type_in a 2 from-a
+    sleep 2.1
+    type_in b 1 from-b
+    type_in b 2 from-b
+    sync a
+    sync b
+    sync a
+    expect_problem a "2 .conflict file(s)"
+
+    type_in b 6
+    sync b
+    pull a
+    expect_text "$out" "2 .conflict file(s)" "the conflict should be shown"
+    expect_text "$out" "getting sessions from b " "a should still fetch b's session"
+    expect_same 6 "pull returned before the session was there"
+    [ "$(grep -c 'conflict file' <<< "$out")" = 1 ] || fail "the conflict should be shown once: $out"
+}
+
 case_pull_sync_fails() {
     new_pair_for_pull
     type_in a 1
