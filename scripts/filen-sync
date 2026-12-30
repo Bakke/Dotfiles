@@ -112,6 +112,7 @@ sync_claude() {
     mv -f "$st/start.new" "$st/start"   # last: a run killed before this is repeated
 
     find "$st/replaced" -mindepth 1 -maxdepth 1 -mtime +"$CLAUDE_KEEP_DAYS" -exec rm -r -- {} + 2>/dev/null || true
+    claude_drop_empty_conflicts
     conflicts=$(find "${trees[@]}" -name '*.conflict[0-9]*')
     if [ -n "$conflicts" ]; then
         problem "$CLAUDE_CONFLICT, keep what you need and delete $(wc -l <<< "$conflicts") .conflict file(s), first: $(head -1 <<< "$conflicts")"
@@ -119,6 +120,23 @@ sync_claude() {
         problem
     fi
     log "claude: synced"
+}
+
+# Claude Code writes counters when a session closes, so closing it on two machines is a conflict
+# too. Moves session copies with nothing else of their own to the safety copies.
+claude_drop_empty_conflicts() {
+    local f to
+    [ -d "$CLAUDE_DIR/projects" ] || return 0
+    while IFS= read -r -d '' f; do
+        [ -s "${f%.conflict*}" ] || continue
+        LC_ALL=C awk 'FILENAME == ARGV[1] { seen[$0]; next }
+            !($0 in seen) && !/^\{"type":"(cost-state|last-prompt)"/ { own = 1; exit }
+            END { exit own }' "${f%.conflict*}" "$f" || continue
+        to="$CLAUDE_STATE/replaced/$(date +%F)/${f#"$CLAUDE_DIR"/}"
+        mkdir -p "$(dirname "$to")"
+        mv -f "$f" "$to"
+        log "claude: removed a conflict copy without content of its own: ${f##*/}"
+    done < <(find "$CLAUDE_DIR/projects" -name '*.jsonl.conflict[0-9]*' -print0)
 }
 
 # claude_is_news <list> <host>: true unless everything on that host's list has been here

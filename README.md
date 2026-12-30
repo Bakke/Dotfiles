@@ -44,7 +44,7 @@ Filen mount, in `~/Filen/sync/`. If `~/Filen` is not mounted nothing is synced.
   |---|---|
   | run `filen-sync --resync` | that; files deleted since the last sync may return |
   | `filen-sync --force` | more than half of the files would go: only if that is right, on each machine that asks |
-  | delete `.conflict` file(s) | a file changed on two machines: the newer kept its name, the other is beside it; syncing goes on |
+  | delete `.conflict` file(s) | a file changed on two machines: the newer kept its name, the other is beside it; syncing goes on. Session copies that differ only in cost counters or the last-prompt marker are removed by themselves |
 
   `claude` (a function in `system/function`) first fetches what the other machines
   synced, so `/resume`, `claude --resume` and `claude -c` see it. It starts at once
@@ -259,8 +259,9 @@ cryptsetup luksHeaderRestore /dev/<luks-partition> --header-backup-file <usb>/lu
 
 ### 2. Secure Boot
 Only when the laptop starts normally and step 1 is done. Menu names are HP's and can differ.
-Update the BIOS first (`fwupdmgr update`, on AC power). On a ThinkPad, skip the Sure Start setting and
-use "Reset to Setup Mode". Never leave out `-m` in step 3: ThinkPads have been bricked without
+Update the BIOS first, on AC power: `fwupdmgr refresh`, then `fwupdmgr update`. Without the refresh, a
+new installation finds no updates. On a ThinkPad, skip the Sure Start setting and use "Reset to Setup
+Mode". Never leave out `-m` in step 3: ThinkPads have been bricked without
 Microsoft's keys. If sbctl says the system is not booted with UEFI, stop and choose "Restore Factory
 Keys".
 
@@ -276,6 +277,9 @@ Keys".
    sudo sbctl create-keys
    sudo sbctl enroll-keys -m -f
    ```
+   On a ThinkPad, use `-a -m` instead. "Reset to Setup Mode" keeps Lenovo's keys and `-a` preserves
+   them; `-f` finds no keys there and would drop them without a warning.
+
    If it says "File is immutable", run `sudo chattr -i` on the files it names and repeat.
 4. Sign the boot loader, the UKI and the firmware updater. `-s` makes later updates sign them again:
    ```
@@ -300,7 +304,8 @@ Keys".
    and `status` must say Setup Mode: Disabled. Leave files under `EFI/HP` alone.
 6. In the BIOS, turn on Secure Boot and the keys protection again. Then `sudo sbctl status` in Arch
    says that Secure Boot is enabled.
-7. Clearing the keys also emptied `dbx`, the list of blocked boot loaders. Find the device ID of
+7. Clearing the keys also emptied `dbx`, the list of blocked boot loaders. A ThinkPad keeps it, but it
+   can be years old. Find the device ID of
    "UEFI dbx" in `fwupdmgr get-devices` and update only that one. Without the ID, BIOS updates are
    offered too:
    ```

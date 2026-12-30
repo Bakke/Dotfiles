@@ -169,6 +169,30 @@ case_conflict() {
     expect_no_problem
 }
 
+case_conflict_without_content() {   # both machines closed the session: only counters differ
+    new_pair
+    type_in a 1 '{"type":"cost-state","totalCostUSD":1}'
+    type_in a 1 '{"type":"last-prompt","lastPrompt":"x"}'
+    type_in a 2 '{"type":"cost-state","totalCostUSD":1}'
+    type_in a 2 '{"type":"user","message":"mentions {\"type\":\"cost-state\"}"}'
+    sleep 2.1
+    type_in b 1 '{"type":"cost-state","totalCostUSD":2}'
+    type_in b 2 from-b
+    sync a
+    sync b
+    settle
+
+    local host
+    for host in a b; do
+        expect_gone "$(session "$host" 1).conflict1" "a copy with only counters on $host"
+        expect_exists "$(session "$host" 2).conflict1" "a copy with a message on $host"
+        expect_problem "$host" "1 .conflict file(s)"
+    done
+    expect_in_file 'totalCostUSD":2' "$(session a 1)" "the newer version should keep the name"
+    grep -rq 'totalCostUSD":1' "$d"/[ab]/state/filen-sync/claude/replaced || fail "no safety copy of the removed file"
+    expect_quiet "after removing a copy"
+}
+
 case_older_upload_wins() {      # b's upload arrives after a has continued the same session
     new_pair
     delay a
