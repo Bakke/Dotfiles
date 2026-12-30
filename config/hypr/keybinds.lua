@@ -127,7 +127,7 @@ hl.bind(secondMod .. " + L", shortcuts.sendKeyUnless("", "Right", "ALT", "L", "c
 hl.bind(mainMod .. " + C", hl.dsp.exec_cmd("hyprpicker -f hex - | wl-copy -n"))
 
 -- Screenshot binds
-local screenshotPath = [==[SCREENSHOT_PATH="${HOME}/Pictures/screenshots/$(date +'screenshot_%F-%T').png"]==]
+local screenshotPath = [==[mkdir -p "${HOME}/Pictures/screenshots" && SCREENSHOT_PATH="${HOME}/Pictures/screenshots/$(date +'screenshot_%F-%T').png"]==]
 local activeMonitor  = [==[$(hyprctl activeworkspace -j | jq '.monitor' | tr -d '"')]==]
 local activeGeometry = [==["$(hyprctl activewindow -j | jq -r '[(.at | join(",")), (.size | join("x"))] | join(" ")')"]==]
 local openInKsnip    = [==[([[ -n $(command -v ksnip) ]] && ksnip $SCREENSHOT_PATH)]==]
