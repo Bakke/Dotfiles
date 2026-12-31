@@ -1,6 +1,9 @@
 [user]
     name = Bakke
     email = git@bakke.rocks
+# Work identity; the file is untracked and created by hand on each computer
+[includeIf "hasconfig:remote.*.url:git@ssh.bitbucket.org:ncl/**"]
+    path = ~/.gitconfig-work
 [github]
     user = Bakke
 [color]
