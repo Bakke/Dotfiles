@@ -10,6 +10,8 @@ fi
 command -v yarn > /dev/null || npm install --global yarn
 
 yarn config set prefix ~/.yarn
+# Without this the folder depends on whether XDG_DATA_HOME is set
+yarn config set global-folder ~/.local/share/yarn/global
 
 yarnPackages=(
     tree-sitter-cli
